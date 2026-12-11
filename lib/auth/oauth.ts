@@ -1,6 +1,7 @@
 import { authCommands } from "@/lib/auth/commands";
 import type { AuthCommandResult, AuthOwner } from "@/lib/auth/coordinator";
 import { getAuthSessionIdentity } from "@/lib/auth/session-identity";
+import { isSafeOAuthUrl } from "@/lib/safe-url";
 import { Platform } from "react-native";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
@@ -70,6 +71,8 @@ export function startAppOAuth(provider: AppOAuthProvider, mode: OAuthMode, getSt
         if (error) throw error;
         if (!isCurrent()) return obsolete;
         if (!data?.url) return empty();
+        if (!isSafeOAuthUrl(data.url))
+          throw new AuthError("OAuth authorization URL is invalid", 400, "oauth_url_invalid");
 
         const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
         if (!isCurrent()) return obsolete;
@@ -166,7 +169,12 @@ function getOAuthRedirectTo(): string | undefined {
   return Linking.createURL("auth/callback");
 }
 function parseOAuthParams(url: string): URLSearchParams {
-  const parsed = new URL(url);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new AuthError("OAuth callback URL is invalid", 400, "oauth_callback_invalid");
+  }
   const params = new URLSearchParams(parsed.search);
   const hash = parsed.hash.startsWith("#") ? parsed.hash.slice(1) : parsed.hash;
   const hashParams = new URLSearchParams(hash);

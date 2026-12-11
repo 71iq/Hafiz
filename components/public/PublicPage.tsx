@@ -14,6 +14,7 @@ import {
   type PublicPageLink,
 } from "@/lib/public-pages/content";
 import { useSettings } from "@/lib/settings/context";
+import { isSafeExternalUrl } from "@/lib/safe-url";
 import { manropeStyle, rtlTextStyle } from "@/lib/ui/direction";
 
 const PUBLIC_PAGE_TABS: PublicPageKey[] = ["about", "privacy", "terms", "credits"];
@@ -22,14 +23,14 @@ const PUBLIC_TEXT_MAX_WIDTH = 680;
 const SETTINGS_ABOUT_HREF = "/settings?category=about";
 
 function isInternalHref(href: string) {
-  return href.startsWith("/");
+  return href.startsWith("/") && !href.startsWith("//");
 }
 
 function getExternalWebLinkProps(href: string) {
-  if (Platform.OS !== "web" || isInternalHref(href)) return null;
+  if (Platform.OS !== "web" || isInternalHref(href) || !isSafeExternalUrl(href, { allowMailto: true })) return null;
   return {
     href,
-    hrefAttrs: href.startsWith("mailto:") ? undefined : { target: "_blank", rel: "noreferrer" },
+    hrefAttrs: href.startsWith("mailto:") ? undefined : { target: "_blank", rel: "noopener noreferrer" },
   } as const;
 }
 
@@ -82,6 +83,10 @@ export function PublicPage({ page }: { page: PublicPageKey }) {
     setEmailFallback(null);
     if (isInternalHref(link.href) && !link.external) {
       router.push((fromSettings ? `${link.href}?from=${PUBLIC_PAGE_FROM_SETTINGS}` : link.href) as Href);
+      return;
+    }
+    if (!isSafeExternalUrl(link.href, { allowMailto: true })) {
+      setNotice(labels.linkFailed);
       return;
     }
     Linking.openURL(link.href).catch(() => {

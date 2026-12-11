@@ -6,6 +6,7 @@ import { useDatabase } from "@/lib/database/provider";
 import { useSettings } from "@/lib/settings/context";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/ResponsiveOverlay";
+import { isSafeExternalUrl } from "@/lib/safe-url";
 import { manropeStyle } from "@/lib/ui/direction";
 import { loadFailed, loadedValue, useAsyncValue, useKeyedLoad } from "@/lib/ui/use-async-load";
 
@@ -205,12 +206,13 @@ export function SurahInfoModal({
 }
 
 function normalizeInfo(row: SurahInfoRow): LoadedSurahInfo {
+  const sourceUrl = isSafeExternalUrl(row.source_url) ? row.source_url.trim() : null;
   return {
     language: row.language,
     summary: row.summary,
     sections: parseSections(row.sections_json, row.summary),
     sourceName: row.source_name,
-    sourceUrl: row.source_url,
+    sourceUrl,
   };
 }
 

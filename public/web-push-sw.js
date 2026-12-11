@@ -14,9 +14,18 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+const UNSAFE_PATH_CHARS = /[\u0000-\u001F\u007F\\]/;
+
 function sameOriginPath(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return "/home";
-  return value;
+  if (typeof value !== "string" || value.length === 0 || value.length > 512) return "/home";
+  if (!value.startsWith("/") || value.startsWith("//") || UNSAFE_PATH_CHARS.test(value)) return "/home";
+  try {
+    const parsed = new URL(value, self.location.origin);
+    if (parsed.origin !== self.location.origin) return "/home";
+    return parsed.pathname + parsed.search;
+  } catch (_error) {
+    return "/home";
+  }
 }
 
 /* GR1-05: with Show Zayt on, the link names Zayt's still for the reminder ("icon=warm"), the same
@@ -25,7 +34,12 @@ function sameOriginPath(value) {
 const ZAYT_ICONS = ["wave", "warm", "eager", "ready", "shimmer"];
 
 function splitIcon(path) {
-  const url = new URL(path, self.location.origin);
+  let url;
+  try {
+    url = new URL(sameOriginPath(path), self.location.origin);
+  } catch (_error) {
+    return { path: "/home", icon: "/icon.png" };
+  }
   const icon = url.searchParams.get("icon");
   url.searchParams.delete("icon");
   const query = url.searchParams.toString();
@@ -36,22 +50,23 @@ function splitIcon(path) {
 }
 
 self.addEventListener("push", (event) => {
-  let data = {};
+  let raw = null;
   try {
-    data = event.data ? event.data.json() : {};
+    raw = event.data ? event.data.json() : null;
   } catch (_error) {
-    data = {};
+    raw = null;
   }
-  const title = typeof data.title === "string" && data.title ? data.title : "Hafiz";
+  const data = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const title = typeof data.title === "string" && data.title ? data.title.slice(0, 120) : "Hafiz";
   const lang = data.lang === "ar" ? "ar" : "en";
   const link = splitIcon(sameOriginPath(data.url));
   const options = {
-    body: typeof data.body === "string" ? data.body : "",
+    body: typeof data.body === "string" ? data.body.slice(0, 400) : "",
     icon: link.icon,
     badge: "/favicon.png",
     lang,
     dir: lang === "ar" ? "rtl" : "ltr",
-    tag: typeof data.tag === "string" ? data.tag : undefined,
+    tag: typeof data.tag === "string" && data.tag ? data.tag.slice(0, 64) : undefined,
     data: { url: link.path },
   };
   event.waitUntil(self.registration.showNotification(title, options));
@@ -94,6 +109,7 @@ function keepPending(url) {
 }
 
 self.addEventListener("message", (event) => {
+  if (event.origin && event.origin !== self.location.origin) return;
   const data = event.data;
   if (!data || typeof data !== "object") return;
   if (data.type === READY_MESSAGE) {
@@ -118,7 +134,13 @@ self.addEventListener("notificationclick", (event) => {
       // a wird reminder's /reminder) is posted to the tab, which opens it with the app's own
       // navigation and leaves a session under way where it is (lib/notifications/use-web-push.ts).
       for (const client of windows) {
-        if (new URL(client.url).origin !== self.location.origin || !("focus" in client)) continue;
+        let clientOrigin = "";
+        try {
+          clientOrigin = new URL(client.url).origin;
+        } catch (_error) {
+          continue;
+        }
+        if (clientOrigin !== self.location.origin || !("focus" in client)) continue;
         if (path !== "/home") {
           // Kept until the tab acknowledges it, for a tab whose app has not mounted yet.
           event.waitUntil(keepPending(path));

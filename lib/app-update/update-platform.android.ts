@@ -15,7 +15,14 @@ const APK_MIME_TYPE = "application/vnd.android.package-archive";
 const FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
 const CHANNEL_ID = "app-updates";
 
-const uri = (name: string) => `${UPDATES_DIR}${name}`;
+const SAFE_UPDATE_FILE_NAME = /^[A-Za-z0-9._-]+$/;
+
+const uri = (name: string) => {
+  if (!SAFE_UPDATE_FILE_NAME.test(name) || name.includes("..")) {
+    throw new Error("Invalid update file name");
+  }
+  return `${UPDATES_DIR}${name}`;
+};
 
 function toSnapshot(state: NetInfoState): NetworkSnapshot {
   const details = state.details as { isConnectionExpensive?: unknown } | null;
@@ -53,7 +60,17 @@ export const appUpdatePlatform: AppUpdatePlatform = {
 
   readText: (name) => FileSystem.readAsStringAsync(uri(name)),
 
-  writeText: (name, text) => FileSystem.writeAsStringAsync(uri(name), text),
+  async writeText(name, text) {
+    const target = uri(name);
+    const tmp = uri(`${name}.tmp`);
+    try {
+      await FileSystem.writeAsStringAsync(tmp, text);
+      await FileSystem.moveAsync({ from: tmp, to: target });
+    } catch (error) {
+      await FileSystem.deleteAsync(tmp, { idempotent: true }).catch(() => undefined);
+      throw error;
+    }
+  },
 
   moveFile: (from, to) => FileSystem.moveAsync({ from: uri(from), to: uri(to) }),
 

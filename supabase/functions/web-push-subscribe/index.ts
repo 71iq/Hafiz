@@ -20,6 +20,26 @@ const MAX_ITEMS = 64;
 const DAY_MS = 86_400_000;
 const ENDPOINT =
   /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com|[a-z0-9-]+\.push\.apple\.com)\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%-]+$/;
+const PUSH_EXACT_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "web.push.apple.com",
+]);
+const PUSH_SUBDOMAIN_HOST = /^[a-z0-9-]+\.(?:notify\.windows\.com|push\.apple\.com)$/;
+
+function isAllowedPushEndpoint(endpoint: string): boolean {
+  if (endpoint.length > 1024 || !ENDPOINT.test(endpoint)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
+    return false;
+  }
+  return PUSH_EXACT_HOSTS.has(parsed.hostname) || PUSH_SUBDOMAIN_HOST.test(parsed.hostname);
+}
 const P256DH = /^[A-Za-z0-9_-]{86,88}={0,2}$/;
 const AUTH = /^[A-Za-z0-9_-]{22,24}={0,2}$/;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
@@ -118,7 +138,7 @@ function parseSubscription(value: unknown): Subscription | null {
   const keys = Object.keys(value).sort();
   if (keys.length !== 2 || keys[0] !== "endpoint" || keys[1] !== "keys") return null;
   const { endpoint } = value;
-  if (typeof endpoint !== "string" || endpoint.length > 1024 || !ENDPOINT.test(endpoint)) return null;
+  if (typeof endpoint !== "string" || !isAllowedPushEndpoint(endpoint)) return null;
   const pair = value.keys;
   if (!isPlainObject(pair) || Object.keys(pair).length !== 2) return null;
   if (typeof pair.p256dh !== "string" || !P256DH.test(pair.p256dh)) return null;

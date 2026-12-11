@@ -71,6 +71,8 @@ const AYAH_COUNTS = [
 ];
 
 const DEFAULT_RECITATION_ID = 6;
+const MAX_RECITATION_ID = 10_000;
+const MAX_BODY_CHARS = 16_000;
 // A stalled Quran Foundation request would otherwise hold this worker until the platform ends it.
 const UPSTREAM_TIMEOUT_MS = 10_000;
 
@@ -157,12 +159,11 @@ Deno.serve(async (req) => {
     return jsonError("bad_request", "Use POST for qf-content requests.");
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json();
-  } catch (_) {
-    return jsonError("bad_request", "Request body must be valid JSON.");
+  const parsedBody = await readJsonObject(req);
+  if (!parsedBody.ok) {
+    return jsonError("bad_request", parsedBody.message, parsedBody.status);
   }
+  const body = parsedBody.value;
 
   const action = body.action;
   if (action !== "audio-ayah" && action !== "audio-reciter-lookup") {
@@ -215,7 +216,8 @@ async function handleAudio(config: Config, surah: number, ayah: number): Promise
         ? (upstream.data as { audio_files: AudioFile[] }).audio_files
         : [];
       const audioFile = files.find((file) => file.verse_key === verseKey) ?? files[0];
-      if (!audioFile?.url) {
+      const audioUrl = audioFile?.url ? normalizeAudioUrl(audioFile.url) : null;
+      if (!audioFile || !audioUrl) {
         return { ok: false, response: jsonError("upstream", "Audio is unavailable for this ayah.") };
       }
 
@@ -226,7 +228,7 @@ async function handleAudio(config: Config, surah: number, ayah: number): Promise
           recitationId: config.recitationId,
           verseKey: audioFile.verse_key ?? verseKey,
           audio: {
-            url: normalizeAudioUrl(audioFile.url),
+            url: audioUrl,
             duration: numberOrUndefined(audioFile.duration),
             format: stringOrUndefined(audioFile.format),
             segments: audioFile.segments,
@@ -314,7 +316,7 @@ function readConfig(
     action === "audio-ayah"
       ? parsePositiveInt(recitationIdInput ?? Deno.env.get("QF_DEFAULT_RECITATION_ID") ?? DEFAULT_RECITATION_ID)
       : 7;
-  if (recitationId === null) {
+  if (recitationId === null || recitationId > MAX_RECITATION_ID) {
     return { ok: false, message: "Quran Foundation recitation is not configured." };
   }
 
@@ -475,9 +477,44 @@ function parsePositiveInt(value: unknown): number | null {
   return n;
 }
 
-function normalizeAudioUrl(url: string): string {
-  if (/^https?:\/\//i.test(url)) return url;
-  return `https://verses.quran.foundation/${url.replace(/^\/+/, "")}`;
+async function readJsonObject(
+  req: Request,
+): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; status: number; message: string }> {
+  try {
+    let parsed: unknown;
+    if (typeof req.text === "function") {
+      const text = await req.text();
+      if (text.length > MAX_BODY_CHARS) return { ok: false, status: 413, message: "Request body is too large." };
+      parsed = JSON.parse(text);
+    } else {
+      parsed = await req.json();
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, status: 400, message: "Request body must be a JSON object." };
+    }
+    return { ok: true, value: parsed as Record<string, unknown> };
+  } catch (_) {
+    return { ok: false, status: 400, message: "Request body must be valid JSON." };
+  }
+}
+
+function normalizeAudioUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 2048 || /[\u0000-\u001F\u007F\\]/.test(trimmed)) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username !== "" || parsed.password !== "") {
+        return null;
+      }
+      return parsed.href;
+    } catch {
+      return null;
+    }
+  }
+  const relative = trimmed.replace(/^\/+/, "");
+  if (!relative) return null;
+  return `https://verses.quran.foundation/${relative}`;
 }
 
 function normalizeLanguage(value: unknown): string {
@@ -515,14 +552,14 @@ function jsonSuccess(body: unknown, cacheControl?: string): Response {
   return json(body, 200, cacheControl);
 }
 
-function jsonError(code: ErrorCode, message: string): Response {
+function jsonError(code: ErrorCode, message: string, statusOverride?: number): Response {
   const statusByCode: Record<ErrorCode, number> = {
     bad_request: 400,
     not_configured: 503,
     rate_limited: 429,
     upstream: 502,
   };
-  return json({ ok: false, code, message }, statusByCode[code], "no-store");
+  return json({ ok: false, code, message }, statusOverride ?? statusByCode[code], "no-store");
 }
 
 function json(body: unknown, status: number, cacheControl?: string): Response {

@@ -344,7 +344,11 @@ function readCachedUiLanguage(): UILanguage {
 
 function cacheWebValue(key: string, value: string) {
   if (Platform.OS === "web" && typeof window !== "undefined") {
-    window.localStorage.setItem(key, value);
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {
+      // Safari Private Mode, full storage, or disabled storage must not crash settings updates.
+    }
   }
 }
 

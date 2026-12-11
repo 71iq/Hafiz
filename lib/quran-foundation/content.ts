@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { isSafeHttpsUrl } from "@/lib/safe-url";
 import { DEFAULT_RECITATION_ID } from "@/lib/quran-foundation/recitations";
 import { isQfContentEnabled } from "@/lib/quran-foundation/config";
 
@@ -182,7 +183,19 @@ async function invokeQfContent<T extends QfAudioResponse | QfRecitersResponse>(
     body,
   });
 
-  if (data?.ok === true) return data as T;
+  if (data?.ok === true) {
+    if (body.action === "audio-ayah") {
+      const audioUrl = (data as QfAudioResponse).audio?.url;
+      if (!isSafeHttpsUrl(audioUrl)) {
+        return {
+          ok: false,
+          code: "upstream",
+          message: "Quran Foundation content is unavailable.",
+        };
+      }
+    }
+    return data as T;
+  }
   if (data?.ok === false) return data;
 
   if (error) {

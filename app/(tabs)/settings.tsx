@@ -9,6 +9,7 @@ import { installedAppVersion } from "@/lib/app-update/build-info";
 import { installedAndroidVersionCode } from "@/lib/app-update/use-android-update";
 import { SyncIndicator, useSyncStatusDetails } from "@/components/ui/SyncIndicator";
 import { subscribeSettingSaveFailed } from "@/lib/settings/save-feedback";
+import { isSafeHttpsUrl } from "@/lib/safe-url";
 import { PUBLIC_PAGE_FROM_SETTINGS } from "@/lib/public-pages/routes";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -421,6 +422,7 @@ export default function SettingsScreen() {
       const response = await beginQfOAuthConnection(redirectUri, "/settings");
       if (!isCurrentAction()) return;
       if (!response.ok) throw new Error(response.message);
+      if (!isSafeHttpsUrl(response.authorizationUrl)) throw new Error(s.qfConnectionFailed);
       setQfMessage(s.qfConnectionStarted);
       if (Platform.OS === "web") {
         await openQfAuthorizationUrl(response.authorizationUrl);
@@ -1449,6 +1451,7 @@ function SectionLabel({ children }: { children: string }) {
 }
 
 async function openQfAuthorizationUrl(url: string): Promise<void> {
+  if (!isSafeHttpsUrl(url)) throw new Error("Invalid authorization URL");
   const location = (globalThis as any).location;
   if (location?.assign) {
     location.assign(url);

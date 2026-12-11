@@ -37,6 +37,7 @@ import { useAccountPromo } from "@/lib/auth/account-promo";
 import { AccountPromoCard } from "@/components/auth/AccountPromoCard";
 import { useDatabase } from "@/lib/database/provider";
 import { loadSurahNames } from "@/lib/database/quran-metadata";
+import { parseSavedPosition } from "@/lib/navigation/reader-session";
 import { useSettings } from "@/lib/settings/context";
 import { mutedIconColor } from "@/lib/ui/theme-icons";
 import { isBoardEnabled } from "@/lib/board/config";
@@ -402,22 +403,20 @@ export default function HomeScreen() {
           "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'",
         );
         if (!row?.value) return null;
-        const parsed = JSON.parse(row.value);
-        if (parsed?.mode === "page" && typeof parsed.page === "number") {
+        const parsed = parseSavedPosition(row.value);
+        if (!parsed) return null;
+        if (parsed.mode === "page") {
           const pageMeta = await db.getFirstAsync<{ surah_start: number; ayah_start: number }>(
             "SELECT surah_start, ayah_start FROM page_map WHERE page = ?",
             [parsed.page],
           );
           return pageMeta ? { surah: pageMeta.surah_start, ayah: pageMeta.ayah_start, page: parsed.page } : null;
         }
-        if (parsed?.mode === "verse" && typeof parsed.surah === "number" && typeof parsed.ayah === "number") {
-          const page = await db.getFirstAsync<{ v2_page: number }>(
-            "SELECT v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
-            [parsed.surah, parsed.ayah],
-          );
-          return { surah: parsed.surah, ayah: parsed.ayah, page: page?.v2_page ?? 1 };
-        }
-        return null;
+        const page = await db.getFirstAsync<{ v2_page: number }>(
+          "SELECT v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
+          [parsed.surah, parsed.ayah],
+        );
+        return { surah: parsed.surah, ayah: parsed.ayah, page: page?.v2_page ?? 1 };
       };
 
       const deckDependentReads = (async () => {

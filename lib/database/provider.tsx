@@ -489,8 +489,13 @@ function createDatabaseStore() {
       void runInit();
     }
     if (hasBroadcastChannel) {
-      channel = new BroadcastChannel(CHANNEL_NAME);
-      channel.addEventListener("message", handleChannelMessage);
+      try {
+        channel = new BroadcastChannel(CHANNEL_NAME);
+        channel.addEventListener("message", handleChannelMessage);
+      } catch {
+        // Restricted browser contexts can refuse BroadcastChannel; fall back to single-tab mode.
+        channel = null;
+      }
     }
     const lifecycleWindow = isWeb && typeof window !== "undefined" ? window : null;
     lifecycleWindow?.addEventListener("pagehide", handlePageHide);

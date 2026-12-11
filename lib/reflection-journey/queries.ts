@@ -187,6 +187,14 @@ async function upsertReflectionJourneyEntryRow(
   return rowToEntry(row);
 }
 
+function parseLevelBlocks(raw: string) {
+  try {
+    return parseStoredReflectionJourneyBlocks(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
 function rowToLevel(row: LevelRow): ReflectionJourneyLevel {
   return {
     id: row.id,
@@ -196,7 +204,7 @@ function rowToLevel(row: LevelRow): ReflectionJourneyLevel {
     summary: row.summary_en || row.summary_ar ? { en: row.summary_en ?? "", ar: row.summary_ar ?? "" } : undefined,
     responsePrompt: { en: row.response_prompt_en, ar: row.response_prompt_ar },
     estimatedMinutes: row.estimated_minutes ?? undefined,
-    blocks: parseStoredReflectionJourneyBlocks(JSON.parse(row.content_json)),
+    blocks: parseLevelBlocks(row.content_json),
   };
 }
 

@@ -28,7 +28,10 @@ export async function registerFont(name: string, asset: string | number): Promis
     uri = mod.localUri || mod.uri;
   }
 
-  const fontFace = new FontFace(name, `url("${uri}")`, { display: "swap" });
+  if (/[\u0000-\u001F\u007F]/.test(uri)) {
+    throw new Error("Invalid font asset URI");
+  }
+  const fontFace = new FontFace(name, `url(${JSON.stringify(uri)})`, { display: "swap" });
   (document.fonts as any).add(fontFace);
   await fontFace.load();
 }

@@ -450,6 +450,10 @@ describe("link Edge Functions & Caddy routes (WP-21)", () => {
         const res = await handler!({ method, json: async () => body } as unknown as Request);
         return { status: res.status, body: res.status === 204 ? null : await res.json() };
       },
+      callRaw: async (raw: string) => {
+        const res = await handler!({ method: "POST", text: async () => raw } as unknown as Request);
+        return { status: res.status, headers: res.headers, body: res.status === 204 ? null : await res.json() };
+      },
     };
   }
 
@@ -457,6 +461,10 @@ describe("link Edge Functions & Caddy routes (WP-21)", () => {
     const redeem = startFn("link-redeem", () => ({ ok: true, link_id: "11111111-1111-4111-8111-111111111111" }));
     const r1 = await redeem.call({ code: "k7q2-mxab" });
     expect([r1.status, r1.body.ok, Buffer.from(r1.body.token, "base64url").length]).toEqual([200, true, 32]);
+    const rRaw = await redeem.callRaw(JSON.stringify({ code: "k7q2-mxab" }));
+    expect(rRaw.headers.get("Cache-Control")).toBe("no-store");
+    expect((await redeem.callRaw("x".repeat(9_000))).status).toBe(413);
+    expect((await redeem.call(null)).status).toBe(400);
     expect(r1.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(redeem.sent[0]).toMatchObject({ url: "https://api.example.invalid/rest/v1/rpc/link_child_redeem", headers: { Authorization: "Bearer synthetic-service-key" }, body: { code_hash: sha256("K7Q2MXAB"), token_hash: sha256(r1.body.token) } });
     expect(JSON.stringify(redeem.sent[0].body)).not.toContain(r1.body.token);
@@ -497,10 +505,14 @@ describe("link Edge Functions & Caddy routes (WP-21)", () => {
       { action: "post", token: TOKEN, days: [{ local_date: "2026-12-04", state: "excused" }], tz: "UTC" },
       { action: "post", token: TOKEN, days: Array.from({ length: 63 }, () => ({ local_date: "2026-12-04", state: "kept" })), tz: "UTC" },
       { action: "post", token: TOKEN, days: [], tz: "UTC", streak: -1 }, { action: "leave", token: TOKEN, link_id: "1; DROP" },
+      { action: "post", token: TOKEN, days: [], tz: "UTC", streak: 1_000_000 },
+      { action: "post", token: TOKEN, days: [], tz: "Europe/Berlin\nInjected" },
+      null,
     ]) {
       const fn = startFn("link-days", () => ({ ok: true }));
       expect([(await fn.call(bad)).status, fn.sent.length]).toEqual([400, 0]);
     }
+    expect((await daysFn.callRaw("x".repeat(40_000))).status).toBe(413);
     expect(await startFn("link-days", () => ({ ok: false, error: "unknown_device" })).call({ action: "pull", token: TOKEN })).toEqual({ status: 404, body: { ok: false, error: "unknown_device" } });
     expect(await startFn("link-days", () => ({ ok: false, error: "toString" })).call({ action: "pull", token: TOKEN })).toEqual({ status: 502, body: { ok: false, error: "upstream" } });
 

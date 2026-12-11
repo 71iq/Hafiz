@@ -66,6 +66,14 @@ describe("Quran Foundation content feature gate", () => {
     expect(invoke).toHaveBeenCalledWith("qf-content", {
       body: { action: "audio-ayah", surah: 2, ayah: 255, recitationId: 42 },
     });
+
+    for (const badAudioUrl of ["javascript:alert(1)", "http://insecure.example/a.mp3", "//evil.example/a.mp3"]) {
+      invoke.mockResolvedValueOnce({
+        data: { ok: true, recitationId: 42, verseKey: "2:256", audio: { url: badAudioUrl }, fetchedAt: "2026-10-14T00:00:00.000Z" },
+        error: null,
+      });
+      await expect(fetchQfAyahAudio(2, 256)).resolves.toMatchObject({ ok: false, code: "upstream" });
+    }
   });
 });
 
@@ -120,6 +128,16 @@ describe("RF-193 Quran Foundation user responses", () => {
 
     reply({ ok: true, authorizationUrl: 5, expiresAt: "2026-01-01T00:10:00Z" });
     await expect(beginQfOAuthConnection("hafiz://auth/qf-callback")).resolves.toEqual(UPSTREAM);
+    for (const badUrl of [
+      "javascript:alert(1)",
+      "data:text/html,<h1>x</h1>",
+      "http://oauth.example.invalid/auth",
+      "//evil.example/auth",
+      "https://user:pass@oauth.example.invalid/auth",
+    ]) {
+      reply({ ok: true, authorizationUrl: badUrl, expiresAt: "2026-01-01T00:10:00Z" });
+      await expect(beginQfOAuthConnection("hafiz://auth/qf-callback")).resolves.toEqual(UPSTREAM);
+    }
 
     reply({ ok: true, status: "connected" });
     await expect(completeQfOAuthConnection("code", "state", "hafiz://auth/qf-callback")).resolves.toEqual(UPSTREAM);

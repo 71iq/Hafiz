@@ -8,6 +8,14 @@ import { useAppLanguage } from "@/lib/i18n/useStrings";
 import { getQfOAuthRedirectUri } from "@/lib/quran-foundation/oauth-redirect";
 import { errorMessage } from "@/lib/error-message";
 
+const MAX_CALLBACK_ERROR_LENGTH = 200;
+
+function sanitizeCallbackError(value: string | undefined): string | null {
+  if (!value) return null;
+  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, MAX_CALLBACK_ERROR_LENGTH);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 // redirectUri must match the address the authorization began with. The app callback route passes
 // its own, so a browser that opens it, without the app, still completes against that address.
 export default function QfCallbackScreen({ redirectUri }: { redirectUri?: string }) {
@@ -31,7 +39,7 @@ export default function QfCallbackScreen({ redirectUri }: { redirectUri?: string
       const error = firstParam(params.error);
       const errorDescription = firstParam(params.error_description);
       if (error) {
-        returnToAccount(errorDescription || error);
+        returnToAccount(sanitizeCallbackError(errorDescription) ?? sanitizeCallbackError(error) ?? s.qfAuthCallbackFailed);
         return;
       }
 

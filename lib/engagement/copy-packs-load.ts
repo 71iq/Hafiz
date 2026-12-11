@@ -118,7 +118,15 @@ async function defaultFetchText(url: string): Promise<string> {
   try {
     const response = await fetch(url, { signal: controller.signal, cache: "no-cache" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.text();
+    const contentLength = Number(response.headers?.get?.("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > TEXT_LIMIT * 4) {
+      throw new Error("Copy pack payload exceeds maximum size");
+    }
+    const text = await response.text();
+    if (text.length > TEXT_LIMIT) {
+      throw new Error("Copy pack payload exceeds maximum size");
+    }
+    return text;
   } finally {
     clearTimeout(timer);
   }

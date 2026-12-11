@@ -24,9 +24,12 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const RPC_TIMEOUT_MS = 10_000;
+const MAX_BODY_CHARS = 32_000;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TZ_PATTERN = /^[A-Za-z0-9_/+:-]{1,64}$/;
+const MAX_STREAK = 100_000;
 const STATES = new Set(["kept", "held", "open"]);
 const MAX_DAYS = 62;
 const KNOWN_ERRORS: Readonly<Record<string, number>> = {
@@ -49,11 +52,18 @@ Deno.serve(async (req) => {
 
   let body: unknown;
   try {
-    body = await req.json();
+    if (typeof req.text === "function") {
+      const text = await req.text();
+      if (text.length > MAX_BODY_CHARS) return fail("bad_request", 413);
+      body = JSON.parse(text);
+    } else {
+      body = await req.json();
+    }
   } catch {
     return fail("bad_request", 400);
   }
-  const input = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return fail("bad_request", 400);
+  const input = body as Record<string, unknown>;
   const action = input.action as Action;
   const token = input.token;
   if (typeof token !== "string" || !TOKEN_PATTERN.test(token)) return fail("bad_request", 400);
@@ -64,9 +74,13 @@ Deno.serve(async (req) => {
   switch (action) {
     case "post": {
       const days = parseDays(input.days);
-      const tz = typeof input.tz === "string" && input.tz.length <= 64 ? input.tz : null;
+      const tz = typeof input.tz === "string" && TZ_PATTERN.test(input.tz) ? input.tz : null;
       const streak = input.streak === null || input.streak === undefined ? null : input.streak;
-      if (!days || !tz || (streak !== null && (!Number.isInteger(streak) || (streak as number) < 0))) {
+      if (
+        !days ||
+        !tz ||
+        (streak !== null && (!Number.isInteger(streak) || (streak as number) < 0 || (streak as number) > MAX_STREAK))
+      ) {
         return fail("bad_request", 400);
       }
       rpc = "link_child_post";

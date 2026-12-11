@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { z } from "zod";
+import { isSafeHttpsUrl } from "@/lib/safe-url";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type {
   QfBeginOAuthResponse,
@@ -41,7 +42,11 @@ const statusReply = z.object({
   connectedAt: optionalTime,
   updatedAt: optionalTime,
 });
-const beginReply = z.object({ ok: z.literal(true), authorizationUrl: z.string(), expiresAt: z.string() });
+const beginReply = z.object({
+  ok: z.literal(true),
+  authorizationUrl: z.string().refine(isSafeHttpsUrl, "Invalid authorization URL"),
+  expiresAt: z.string(),
+});
 const completeReply = z.object({ ok: z.literal(true), status: z.literal("connected"), connectedAt: z.string() });
 
 function readReply<T>(schema: { safeParse(input: unknown): z.ZodSafeParseResult<T> }, response: QfUserResponse): T | QfUserError {

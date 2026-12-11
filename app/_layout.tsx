@@ -217,13 +217,21 @@ function DeferredBackgroundLifecycle() {
   if (!mounted) return null;
   return (
     <>
-      <EngagementBackgroundLifecycle />
-      <WidgetPublishingLifecycle />
-      <BoardBandRefresh />
+      <ScopedErrorBoundary section="background:engagement" fallback={null}>
+        <EngagementBackgroundLifecycle />
+      </ScopedErrorBoundary>
+      <ScopedErrorBoundary section="background:widget-publishing" fallback={null}>
+        <WidgetPublishingLifecycle />
+      </ScopedErrorBoundary>
+      <ScopedErrorBoundary section="background:board-refresh" fallback={null}>
+        <BoardBandRefresh />
+      </ScopedErrorBoundary>
       {LazyAppUpdateHost ? (
-        <Suspense fallback={null}>
-          <LazyAppUpdateHost />
-        </Suspense>
+        <ScopedErrorBoundary section="background:app-update" fallback={null}>
+          <Suspense fallback={null}>
+            <LazyAppUpdateHost />
+          </Suspense>
+        </ScopedErrorBoundary>
       ) : null}
     </>
   );
@@ -303,10 +311,16 @@ export default function RootLayout() {
                   {Platform.OS === "web" ? <StableDocumentTitle /> : null}
                   {/* Android system button contrast follows the resolved theme; web and iOS render nothing. */}
                   <NavigationBarTheme />
-                  <EngagementTapListeners />
-                  <WidgetTapListener />
+                  <ScopedErrorBoundary section="background:tap-listeners" fallback={null}>
+                    <EngagementTapListeners />
+                  </ScopedErrorBoundary>
+                  <ScopedErrorBoundary section="background:widget-taps" fallback={null}>
+                    <WidgetTapListener />
+                  </ScopedErrorBoundary>
                   <DeferredBackgroundLifecycle />
-                  <AuthRedirectReturn />
+                  <ScopedErrorBoundary section="background:auth-redirect" fallback={null}>
+                    <AuthRedirectReturn />
+                  </ScopedErrorBoundary>
                   {/* Screen containers paint the theme's surface before a screen draws, not light gray. */}
                   <NavigationTheme>
                     <Stack

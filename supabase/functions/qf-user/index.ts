@@ -72,6 +72,10 @@ const API_BASE_BY_ENV: Record<QfEnv, string> = {
 
 // A stalled Quran Foundation request would otherwise hold this worker until the platform ends it.
 const UPSTREAM_TIMEOUT_MS = 10_000;
+const MAX_BODY_CHARS = 64_000;
+const MAX_NOTE_RANGES = 50;
+const MAX_SCOPES = 20;
+const MAX_JWT_EXP_SECONDS = 8_640_000_000_000 / 1000;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -93,12 +97,11 @@ Deno.serve(async (req) => {
   const userId = await requireUserId(req, config.value);
   if (!userId.ok) return jsonError("not_authenticated", userId.message);
 
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json();
-  } catch (_) {
-    return jsonError("bad_request", "Request body must be valid JSON.");
+  const parsedBody = await readJsonObject(req, MAX_BODY_CHARS);
+  if (!parsedBody.ok) {
+    return jsonError("bad_request", parsedBody.message, parsedBody.status);
   }
+  const body = parsedBody.value;
 
   try {
     switch (body.action) {
@@ -154,9 +157,15 @@ async function handleConnect(config: Config, userId: string, body: Record<string
 
   const providerRefreshToken = stringOrUndefined(body.providerRefreshToken);
   const scopes = Array.isArray(body.scopes)
-    ? body.scopes.filter((scope): scope is string => typeof scope === "string")
+    ? body.scopes
+        .filter((scope): scope is string => typeof scope === "string" && scope.trim().length > 0 && scope.length <= 64)
+        .slice(0, MAX_SCOPES)
     : [];
-  const expiresAt = stringOrUndefined(body.expiresAt) ?? expiresAtFromJwt(providerAccessToken);
+  const rawExpiresAt = stringOrUndefined(body.expiresAt);
+  if (rawExpiresAt !== undefined && !Number.isFinite(Date.parse(rawExpiresAt))) {
+    return jsonError("bad_request", "Quran Foundation token expiry is invalid.");
+  }
+  const expiresAt = rawExpiresAt ?? expiresAtFromJwt(providerAccessToken);
   const connectedAt = await storeConnection(config, userId, {
     accessToken: providerAccessToken,
     refreshToken: providerRefreshToken,
@@ -179,7 +188,7 @@ async function handleBeginOAuth(config: Config, userId: string, body: Record<str
   const codeVerifier = randomBase64Url(32);
   const codeChallenge = await pkceChallenge(codeVerifier);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-  const returnTo = stringOrUndefined(body.returnTo) ?? null;
+  const returnTo = safeReturnTo(body.returnTo);
   const service = serviceClient(config);
   const { error } = await service.from("qf_oauth_states").insert({
     state,
@@ -217,21 +226,23 @@ async function handleCompleteOAuth(config: Config, userId: string, body: Record<
   }
 
   const service = serviceClient(config);
+  const nowIso = new Date().toISOString();
+  // Atomically consume the state before exchanging the code so concurrent callbacks cannot replay
+  // the same OAuth state (RFC 6749 §10.12).
   const { data, error } = await service
     .from("qf_oauth_states")
-    .select("state, user_id, code_verifier_ciphertext, nonce, redirect_uri, return_to, expires_at, consumed_at")
+    .update({ consumed_at: nowIso })
     .eq("state", state)
+    .eq("user_id", userId)
+    .eq("redirect_uri", redirectUri)
+    .is("consumed_at", null)
+    .gt("expires_at", nowIso)
+    .select("state, user_id, code_verifier_ciphertext, nonce, redirect_uri, return_to, expires_at, consumed_at")
     .maybeSingle();
   if (error) throw error;
   const oauthState = data as OAuthStateRow | null;
-  if (!oauthState || oauthState.user_id !== userId || oauthState.redirect_uri !== redirectUri) {
-    return jsonError("bad_request", "Quran Foundation connection state is invalid.");
-  }
-  if (oauthState.consumed_at) {
-    return jsonError("bad_request", "Quran Foundation connection state was already used.");
-  }
-  if (Date.parse(oauthState.expires_at) <= Date.now()) {
-    return jsonError("bad_request", "Quran Foundation connection state expired.");
+  if (!oauthState) {
+    return jsonError("bad_request", "Quran Foundation connection state is invalid or expired.");
   }
 
   // State written under a replaced encryption key cannot be read; the user starts a new connection.
@@ -243,20 +254,13 @@ async function handleCompleteOAuth(config: Config, userId: string, body: Record<
   if (token.idToken && oauthState.nonce && jwtPayload(token.idToken)?.nonce !== oauthState.nonce) {
     return jsonError("bad_request", "Quran Foundation ID token nonce is invalid.");
   }
-  const [connectedAt, stateUpdate] = await Promise.all([
-    storeConnection(config, userId, {
-      accessToken: token.accessToken,
-      refreshToken: token.refreshToken,
-      expiresAt: new Date(Date.now() + token.expiresIn * 1000).toISOString(),
-      scopes: token.scope ? token.scope.split(/\s+/).filter(Boolean) : ["openid", "offline_access", "bookmark", "note"],
-      idToken: token.idToken,
-    }),
-    service
-      .from("qf_oauth_states")
-      .update({ consumed_at: new Date().toISOString() })
-      .eq("state", state),
-  ]);
-  if (stateUpdate.error) throw stateUpdate.error;
+  const connectedAt = await storeConnection(config, userId, {
+    accessToken: token.accessToken,
+    refreshToken: token.refreshToken,
+    expiresAt: new Date(Date.now() + token.expiresIn * 1000).toISOString(),
+    scopes: token.scope ? token.scope.split(/\s+/).filter(Boolean) : ["openid", "offline_access", "bookmark", "note"],
+    idToken: token.idToken,
+  });
 
   return jsonSuccess({ ok: true, status: "connected", connectedAt });
 }
@@ -304,7 +308,9 @@ async function handleUpsertBookmark(config: Config, userId: string, body: Record
   const bookmark = body.bookmark as Record<string, unknown> | undefined;
   const surah = positiveInt(bookmark?.surah);
   const ayah = positiveInt(bookmark?.ayah);
-  if (!surah || !ayah) return jsonError("bad_request", "Bookmark surah and ayah are required.");
+  if (!surah || !ayah || surah > 114 || ayah > 286) {
+    return jsonError("bad_request", "Bookmark surah and ayah are required.");
+  }
 
   const result = await qfJson(config, userId, "/v1/bookmarks", {
     method: "POST",
@@ -346,11 +352,15 @@ async function handleListNotes(config: Config, userId: string, body: Record<stri
 async function handleCreateNote(config: Config, userId: string, body: Record<string, unknown>): Promise<Response> {
   const note = body.note as Record<string, unknown> | undefined;
   const noteBody = stringOrUndefined(note?.body);
-  const ranges = Array.isArray(note?.ranges) ? note.ranges.filter((range): range is string => typeof range === "string") : [];
+  const ranges = Array.isArray(note?.ranges)
+    ? note.ranges.filter((range): range is string => typeof range === "string" && range.trim().length > 0 && range.length <= 64)
+    : [];
   if (!noteBody || noteBody.length < 6 || noteBody.length > 10000) {
     return jsonError("bad_request", "Quran Foundation notes must be 6 to 10000 characters.");
   }
-  if (ranges.length === 0) return jsonError("bad_request", "At least one Quran range is required.");
+  if (ranges.length === 0 || ranges.length > MAX_NOTE_RANGES) {
+    return jsonError("bad_request", "At least one Quran range is required.");
+  }
 
   const result = await qfJson(config, userId, "/v1/notes", {
     method: "POST",
@@ -810,7 +820,37 @@ function subjectFromJwt(token: string): string | null {
 
 function expiresAtFromJwt(token: string): string | null {
   const exp = jwtPayload(token)?.exp;
-  return typeof exp === "number" ? new Date(exp * 1000).toISOString() : null;
+  if (typeof exp !== "number" || !Number.isFinite(exp) || Math.abs(exp) > MAX_JWT_EXP_SECONDS) return null;
+  const date = new Date(exp * 1000);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function safeReturnTo(value: unknown): string | null {
+  if (typeof value !== "string" || value.length === 0 || value.length > 256) return null;
+  if (!value.startsWith("/") || value.startsWith("//") || /[\u0000-\u001F\u007F\\]/.test(value)) return null;
+  return value;
+}
+
+async function readJsonObject(
+  req: Request,
+  maxChars: number,
+): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; status: number; message: string }> {
+  try {
+    let parsed: unknown;
+    if (typeof req.text === "function") {
+      const text = await req.text();
+      if (text.length > maxChars) return { ok: false, status: 413, message: "Request body is too large." };
+      parsed = JSON.parse(text);
+    } else {
+      parsed = await req.json();
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, status: 400, message: "Request body must be a JSON object." };
+    }
+    return { ok: true, value: parsed as Record<string, unknown> };
+  } catch (_) {
+    return { ok: false, status: 400, message: "Request body must be valid JSON." };
+  }
 }
 
 function jwtPayload(token: string): Record<string, any> | null {
@@ -895,7 +935,7 @@ function jsonSuccess(body: unknown): Response {
   return json(body, 200);
 }
 
-function jsonError(code: ErrorCode, message: string): Response {
+function jsonError(code: ErrorCode, message: string, statusOverride?: number): Response {
   const statusByCode: Record<ErrorCode, number> = {
     bad_request: 400,
     not_configured: 503,
@@ -906,7 +946,7 @@ function jsonError(code: ErrorCode, message: string): Response {
     rate_limited: 429,
     upstream: 502,
   };
-  return json({ ok: false, code, message }, statusByCode[code]);
+  return json({ ok: false, code, message }, statusOverride ?? statusByCode[code]);
 }
 
 function json(body: unknown, status: number): Response {
@@ -915,6 +955,7 @@ function json(body: unknown, status: number): Response {
     headers: {
       ...CORS_HEADERS,
       "Content-Type": "application/json",
+      "Cache-Control": "no-store",
     },
   });
 }

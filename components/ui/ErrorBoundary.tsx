@@ -82,8 +82,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return this.props.children;
     }
 
-    // Custom fallback takes precedence when provided.
-    if (this.props.fallback) {
+    // Custom fallback takes precedence when provided (including explicit null for silent boundaries).
+    if (this.props.fallback !== undefined) {
       return this.props.fallback;
     }
 

@@ -16,6 +16,7 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const RPC_TIMEOUT_MS = 10_000;
+const MAX_BODY_CHARS = 8_000;
 const CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -28,11 +29,18 @@ Deno.serve(async (req) => {
 
   let body: unknown;
   try {
-    body = await req.json();
+    if (typeof req.text === "function") {
+      const text = await req.text();
+      if (text.length > MAX_BODY_CHARS) return fail("bad_request", 413);
+      body = JSON.parse(text);
+    } else {
+      body = await req.json();
+    }
   } catch {
     return fail("bad_request", 400);
   }
-  const input = (body && typeof body === "object" ? body : {}) as { code?: unknown; token?: unknown };
+  if (!body || typeof body !== "object" || Array.isArray(body)) return fail("bad_request", 400);
+  const input = body as { code?: unknown; token?: unknown };
   const code = typeof input.code === "string" ? input.code.toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
   if (!CODE_PATTERN.test(code)) return fail("bad_request", 400);
   if (input.token !== undefined && (typeof input.token !== "string" || !TOKEN_PATTERN.test(input.token))) {
@@ -90,6 +98,6 @@ function fail(error: RedeemError, status: number): Response {
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }

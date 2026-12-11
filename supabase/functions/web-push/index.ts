@@ -24,6 +24,28 @@ const PLAN_CONCURRENCY = 16;
 /** A reminder that cannot be delivered within 4 hours is no longer worth showing. */
 const TTL_SECONDS = 4 * 3600;
 const encoder = new TextEncoder();
+const PUSH_EXACT_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "web.push.apple.com",
+]);
+const PUSH_SUBDOMAIN_HOST = /^[a-z0-9-]+\.(?:notify\.windows\.com|push\.apple\.com)$/;
+
+/** Defense-in-depth SSRF guard: only send pushes to allowlisted HTTPS browser push services. */
+function isAllowedPushEndpoint(endpoint: string): boolean {
+  if (typeof endpoint !== "string" || endpoint.length === 0 || endpoint.length > 1024) return false;
+  if (/[\u0000-\u001F\u007F\\]/.test(endpoint)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
+    return false;
+  }
+  return PUSH_EXACT_HOSTS.has(parsed.hostname) || PUSH_SUBDOMAIN_HOST.test(parsed.hostname);
+}
 
 let cachedSigningKey: { fingerprint: string; key: CryptoKey } | null = null;
 
@@ -84,6 +106,10 @@ Deno.serve(async (req) => {
           continue;
         }
         if (plan.items.length === 0) continue;
+        if (!isAllowedPushEndpoint(subscription.endpoint)) {
+          failed += plan.items.length;
+          continue;
+        }
         let authorization: string;
         try {
           authorization = await vapidAuthorization(signingKey, vapid, subscription.endpoint, nowSeconds);

@@ -566,3 +566,63 @@ describe("child profile stays device-only (D-27)", () => {
     expect(calUploads().at(-1)?.row).toEqual(expect.objectContaining({ key: KEY, value: "hijri" }));
   });
 });
+
+describe("summary & study-daily prototype pollution rejection", () => {
+  const vm = require("node:vm") as typeof import("node:vm");
+  const ts = require("typescript") as typeof import("typescript");
+  const { readSource } = require("@/tests/jest/source-contract") as typeof import("@/tests/jest/source-contract");
+
+  function runEdge(file: string) {
+    let handler: ((req: Request) => Promise<Response>) | null = null;
+    const sent: string[] = [];
+    const script = ts.transpileModule(readSource(file), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    vm.runInNewContext(script, {
+      Deno: {
+        serve: (fn: (req: Request) => Promise<Response>) => void (handler = fn),
+        env: { get: (k: string) => ({ SUPABASE_URL: "https://api.example.invalid", SUPABASE_SERVICE_ROLE_KEY: "sk" }[k]) },
+      },
+      AbortSignal,
+      crypto: globalThis.crypto,
+      TextEncoder,
+      Uint8Array,
+      Set,
+      Object,
+      Array,
+      Number,
+      Math,
+      JSON,
+      String,
+      Response,
+      fetch: async (url: string) => {
+        sent.push(url);
+        return Response.json({ ok: true });
+      },
+    });
+    return {
+      sent,
+      callRaw: async (raw: string) => {
+        const res = await handler!({ method: "POST", text: async () => raw } as unknown as Request);
+        return res.status;
+      },
+    };
+  }
+
+  it("rejects __proto__, constructor, and prototype keys in summary and study-daily trees", async () => {
+    const summary = runEdge("supabase/functions/summary/index.ts");
+    const studyDaily = runEdge("supabase/functions/study-daily/index.ts");
+    for (const key of ["__proto__", "constructor", "prototype"]) {
+      const summaryRaw = `{"v":1,"app":"1.0.25","locale":"en","profile":"self","lifecycle":"LS-1","metrics":{"${key}":1},"arms":[]}`;
+      expect(await summary.callRaw(summaryRaw)).toBe(400);
+
+      const signalsRaw = `{"v":2,"app":"1.0.25","locale":"en","profile":"self","lifecycle":"LS-1","metrics":{},"arms":[],"signals":{"templates":{"${key}":{"w1":{"pick":1,"open":0}}},"homeCards":{},"links":{"cheersSent":0,"cheersReceived":0,"wavesSent":0,"wavesReceived":0,"together":null}}}`;
+      expect(await summary.callRaw(signalsRaw)).toBe(400);
+
+      const studyRaw = `{"action":"post","token":"${TOKEN_A}","day":"2026-12-01","record":{"v":1,"app":"1.0.25","locale":"en","profile":"self","lifecycle":"LS-1","study_day":1,"arms":{"phase":"baseline","switch_week":2,"voice":null,"expressive":null,"sounds":null},"own":{"calm_evenings":false,"zayt_talks":true,"zayt_sounds":true,"show_streak":true},"status":"same_day","evening":null,"day":{"${key}":1},"metrics":{}}}`;
+      expect(await studyDaily.callRaw(studyRaw)).toBe(400);
+    }
+    expect(summary.sent).toEqual([]);
+    expect(studyDaily.sent).toEqual([]);
+  });
+});

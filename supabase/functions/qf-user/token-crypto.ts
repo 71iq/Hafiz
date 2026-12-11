@@ -18,10 +18,14 @@ export async function encrypt(key: CryptoKey, value: string): Promise<string> {
 }
 
 export async function decrypt(key: CryptoKey, value: string): Promise<string> {
-  const [version, ivBase64, ciphertextBase64] = value.split(":");
+  const parts = value.split(":");
+  if (parts.length !== 3) throw new Error("Encrypted token is invalid.");
+  const [version, ivBase64, ciphertextBase64] = parts;
   if (version !== "v1" || !ivBase64 || !ciphertextBase64) throw new Error("Encrypted token is invalid.");
+  const iv = decodeBase64(ivBase64);
+  if (iv.byteLength !== 12) throw new Error("Encrypted token is invalid.");
   const plaintext = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: decodeBase64(ivBase64) },
+    { name: "AES-GCM", iv },
     key,
     decodeBase64(ciphertextBase64),
   );

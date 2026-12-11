@@ -47,6 +47,7 @@ const EVENING_KINDS = new Set([
   "gain",
 ]);
 const KEY_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const STATUSES = new Set([
   "same_day",
   "made_up",
@@ -310,7 +311,7 @@ function parseTree(value: unknown, depth: number, count: { nodes: number }): Tre
   const out: Tree = {};
   for (const [key, item] of Object.entries(value)) {
     count.nodes += 1;
-    if (count.nodes > MAX_TREE_NODES || !KEY_PATTERN.test(key)) return null;
+    if (count.nodes > MAX_TREE_NODES || !KEY_PATTERN.test(key) || FORBIDDEN_KEYS.has(key)) return null;
     if (item === null || typeof item === "boolean") out[key] = item;
     else if (typeof item === "number") {
       if (!Number.isFinite(item) || Math.abs(item) > MAX_NUMBER) return null;

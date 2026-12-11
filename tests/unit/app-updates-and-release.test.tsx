@@ -26,6 +26,7 @@ import { buildIssueReportUrl, ISSUE_COMPOSER_URL } from "@/lib/app-update/issue-
 import {
   ANDROID_LATEST_APK_URL,
   ANDROID_RELEASE_MANIFEST_URL,
+  fetchAndroidRelease,
   newerAndroidRelease,
   parseAndroidRelease,
   type AndroidRelease,
@@ -166,12 +167,13 @@ afterEach(() => {
 });
 
 describe("release manifest and download plan", () => {
-  it("validates release manifests, integrity fields, and strictly newer version codes", () => {
+  it("validates release manifests, integrity fields, and strictly newer version codes", async () => {
     expect(parseAndroidRelease(baseRelease)).toEqual(baseRelease);
     expect(parseAndroidRelease(fullRelease)).toEqual(fullRelease);
     for (const bad of [
       { ...baseRelease, apk: "https://evil.example/hafiz.apk" },
       { ...baseRelease, apk: "/downloads/android/../x.apk" },
+      { ...baseRelease, apk: "/downloads/android/..apk" },
       { ...baseRelease, sha256: "xyz" },
       { ...baseRelease, versionCode: 1.5 },
       { ...baseRelease, size: 0 },
@@ -185,6 +187,16 @@ describe("release manifest and download plan", () => {
     expect(newerAndroidRelease(baseRelease, 4)).toBeNull();
     expect(newerAndroidRelease(baseRelease, 5)).toBeNull();
     expect(newerAndroidRelease(baseRelease, null)).toBeNull();
+
+    // Oversized release manifest is rejected before parsing
+    await expect(
+      fetchAndroidRelease((async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-length": String(70_000) }),
+        text: async () => "x".repeat(70_000),
+      })) as unknown as typeof fetch),
+    ).rejects.toThrow("Release manifest exceeds maximum size");
   });
 
   it("transitions update phases, computes percent, and derives update view", () => {
@@ -619,7 +631,10 @@ describe("AppReleaseCard, AppUpdateHost, and Settings > About release rows", () 
       render(<AppReleaseCard />);
       expect(await screen.findByText(strings[locale].appUpdateSubtitle.replace("{{version}}", "1.0.3"))).toBeTruthy();
       fireEvent.press(screen.getByText(strings[locale].appUpdateButton));
-      expect(fetchMock).toHaveBeenCalledWith(ANDROID_RELEASE_MANIFEST_URL, { cache: "no-store" });
+      expect(fetchMock).toHaveBeenCalledWith(
+        ANDROID_RELEASE_MANIFEST_URL,
+        expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }),
+      );
       await waitFor(() => expect(uiPlatform.download).toHaveBeenCalledWith(APK_URL, "4.apk.part", 0, expect.any(Function)));
       expect(Linking.openURL).not.toHaveBeenCalled();
       expect(await screen.findByText(strings[locale].appUpdateDownloadingTitle)).toBeTruthy();

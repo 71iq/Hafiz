@@ -57,9 +57,13 @@ export const webPushPlatform: WebPushPlatform = {
       const key = base64UrlToBytes(vapidPublicKey.replace(/=+$/, ""));
       const existing = await ready.pushManager.getSubscription();
       // A subscription made with another server key cannot be used; replace it.
+      const existingKey = existing?.options.applicationServerKey
+        ? new Uint8Array(existing.options.applicationServerKey)
+        : null;
       const sameKey =
-        existing?.options.applicationServerKey &&
-        new Uint8Array(existing.options.applicationServerKey).every((byte, index) => byte === key[index]);
+        existingKey !== null &&
+        existingKey.length === key.length &&
+        existingKey.every((byte, index) => byte === key[index]);
       if (existing && !sameKey) await existing.unsubscribe();
       const subscription =
         existing && sameKey

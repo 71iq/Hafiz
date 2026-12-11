@@ -265,6 +265,7 @@ const PRECOMPUTED_MARKER_PALETTES = Object.entries(QPC_V4_MARKER_BASE_PALETTES);
 
 function ensureQpcV4PaletteCss(page: number, fontName: string) {
   if (Platform.OS !== "web" || typeof document === "undefined") return;
+  if (!Number.isInteger(page) || page < 1 || page > 604 || !/^[A-Za-z0-9_-]+$/.test(fontName)) return;
   const cssKey = `qpc-v4-${page}`;
   if (paletteCss.has(cssKey)) return;
 

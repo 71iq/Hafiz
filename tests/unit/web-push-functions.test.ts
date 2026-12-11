@@ -151,6 +151,8 @@ describe("web-push-subscribe Edge Function (WP-29)", () => {
   it.each([
     ["non-push host", { subscription: { ...SUBSCRIPTION, endpoint: "https://attacker.example.com/x" } }],
     ["look-alike host", { subscription: { ...SUBSCRIPTION, endpoint: "https://fcm.googleapis.com.evil.example/x" } }],
+    ["userinfo host confusion", { subscription: { ...SUBSCRIPTION, endpoint: "https://fcm.googleapis.com@evil.example/x" } }],
+    ["explicit port", { subscription: { ...SUBSCRIPTION, endpoint: "https://fcm.googleapis.com:8443/fcm/send/x" } }],
     ["plain http", { subscription: { ...SUBSCRIPTION, endpoint: "http://fcm.googleapis.com/fcm/send/x" } }],
     ["loopback", { subscription: { ...SUBSCRIPTION, endpoint: "https://127.0.0.1/x" } }],
     ["short key", { subscription: { ...SUBSCRIPTION, keys: { p256dh: "BAAA", auth: "Q".repeat(22) } } }],
@@ -256,6 +258,16 @@ describe("push-crypto & web-push sender + server wiring", () => {
     const { fn: errFn } = await setup([{ user_id: "u1", subscription, items: [item()] }], () => 500);
     expect((await errFn.call({}, { "x-hafiz-webpush-key": SERVER_KEY })).body).toEqual({ ok: true, sent: 0, gone: 0, failed: 1 });
     expect(errFn.sent.some((e) => e.url.endsWith("/rpc/web_push_gone"))).toBe(false);
+
+    // Defense-in-depth SSRF guard: web-push refuses non-allowlisted endpoints even if returned by DB
+    const ssrfPlans = [
+      { user_id: "u-ssrf-1", subscription: { ...subscription, endpoint: "http://127.0.0.1/admin" }, items: [item()] },
+      { user_id: "u-ssrf-2", subscription: { ...subscription, endpoint: "https://evil.example/steal" }, items: [item()] },
+      { user_id: "u-ssrf-3", subscription: { ...subscription, endpoint: "https://fcm.googleapis.com:8443/x" }, items: [item()] },
+    ];
+    const { fn: ssrfFn } = await setup(ssrfPlans);
+    expect((await ssrfFn.call({}, { "x-hafiz-webpush-key": SERVER_KEY })).body).toEqual({ ok: true, sent: 0, gone: 0, failed: 3 });
+    expect(ssrfFn.sent.filter((e) => !e.url.endsWith("/rpc/web_push_due"))).toEqual([]);
   });
 
   it("keeps web-push off public Caddy routes, schedules loopback timer with stdin config, and commits no keys", () => {
@@ -355,8 +367,53 @@ describe("web-push service worker & page open handshake", () => {
     expect(empty.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}/open?surah=18&ayah=1`);
     await empty.tap("//evil.example/x");
     expect(empty.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}/home`);
+    // Backslash and control-char WHATWG URL bypasses must never escape same-origin or break clicks
+    await empty.tap("/\\evil.example/phish");
+    expect(empty.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}/home`);
+    await empty.tap("/\t/evil.example/phish");
+    expect(empty.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}/home`);
     await empty.tap("/reminder");
     expect(empty.openWindow).toHaveBeenLastCalledWith(`${ORIGIN}/reminder`);
+
+    // Malformed / null push payloads must never crash the service worker; oversized fields are bounded
+    await empty.push(null);
+    expect(empty.showNotification).toHaveBeenLastCalledWith("Hafiz", expect.objectContaining({ body: "", data: { url: "/home" } }));
+    await empty.push({ title: "T".repeat(200), body: "B".repeat(600), url: "/\\evil.example/x", tag: "g".repeat(100), lang: "en" });
+    const [boundedTitle, boundedOpts] = empty.showNotification.mock.calls.at(-1) as unknown as [
+      string,
+      { body: string; tag: string; data: { url: string } },
+    ];
+    expect([boundedTitle.length, boundedOpts.body.length, boundedOpts.tag.length, boundedOpts.data.url]).toEqual([120, 400, 64, "/home"]);
+
+    // Cross-origin message events cannot harvest pending open requests; malformed client URLs are skipped
+    const evilTab = makeTab("https://evil.example/");
+    const validTab = makeTab(`${ORIGIN}/home`);
+    const badClientWorker = loadWorker([makeTab("not-a-valid-url"), validTab]);
+    await badClientWorker.tap("/reminder");
+    expect(validTab.postMessage).toHaveBeenCalledTimes(1);
+    badClientWorker.message({ type: WEB_PUSH_READY_MESSAGE }, evilTab);
+    expect(evilTab.postMessage).toHaveBeenCalledTimes(1);
+    // Explicit cross-origin event.origin is ignored
+    const crossOriginHandlers: Record<string, (e: unknown) => void> = {};
+    vm.runInNewContext(SW_SOURCE, {
+      self: {
+        location: { origin: ORIGIN },
+        addEventListener: (type: string, h: (e: unknown) => void) => { crossOriginHandlers[type] = h; },
+        skipWaiting: jest.fn(),
+        registration: { showNotification: jest.fn(async () => {}) },
+        clients: { matchAll: jest.fn(async () => [validTab]), openWindow: jest.fn(), claim: jest.fn() },
+      },
+      URL,
+      setTimeout: (fn: (...a: unknown[]) => void, ms?: number) => { const h = setTimeout(fn, ms); activeTimers.add(h); return h; },
+      clearTimeout: (h?: ReturnType<typeof setTimeout>) => { if (h !== undefined) activeTimers.delete(h); clearTimeout(h); },
+      Date, Math, String, Promise,
+    });
+    const extCross: Promise<unknown>[] = [];
+    crossOriginHandlers.notificationclick!({ notification: { data: { url: "/reminder" }, close: jest.fn() }, waitUntil: (p: Promise<unknown>) => extCross.push(p) });
+    await extCross[0];
+    evilTab.postMessage.mockClear();
+    crossOriginHandlers.message!({ origin: "https://evil.example", data: { type: WEB_PUSH_READY_MESSAGE }, source: evilTab });
+    expect(evilTab.postMessage).not.toHaveBeenCalled();
 
     const home = makeTab(`${ORIGIN}/home`);
     await loadWorker([home]).tap("/reminder?icon=warm");
@@ -495,6 +552,29 @@ describe("web-push service worker & page open handshake", () => {
       stopNow();
       await flushMicrotasks(2);
       expect(worker.postMessage).not.toHaveBeenCalled();
+
+      // VAPID key comparison must not prefix-match a shorter or empty existing applicationServerKey
+      const unsubscribe = jest.fn(async () => true);
+      const freshSub = {
+        toJSON: () => ({ endpoint: SUBSCRIPTION.endpoint, keys: SUBSCRIPTION.keys }),
+      };
+      const subscribe = jest.fn(async () => freshSub);
+      const shortExisting = {
+        options: { applicationServerKey: new Uint8Array(0).buffer },
+        unsubscribe,
+        toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/old", keys: SUBSCRIPTION.keys }),
+      };
+      const ready = Promise.resolve({
+        pushManager: {
+          getSubscription: jest.fn(async () => shortExisting),
+          subscribe,
+        },
+      });
+      Object.assign(container, { register: jest.fn(async () => ({})), ready });
+      const res = await webPushPlatform.subscribe(`B${"A".repeat(86)}`);
+      expect(res.ok).toBe(true);
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+      expect(subscribe).toHaveBeenCalledTimes(1);
     } finally {
       if (origWindow) Object.defineProperty(globalThis, "window", origWindow);
       else delete (globalThis as Record<string, unknown>).window;

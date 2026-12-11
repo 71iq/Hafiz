@@ -173,6 +173,23 @@ describe("ErrorBoundary fallback", () => {
     fireEvent.press(screen.getByText(strings.ar.errorTryAgain));
     expect(screen.getByText("Section content")).toBeTruthy();
   });
+
+  it("renders nothing when fallback={null} is provided for silent background boundaries", () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    function Crasher(): React.ReactElement {
+      throw new Error("background host failed");
+    }
+    const view = render(
+      <>
+        <ErrorBoundary section="BackgroundHost" fallback={null}>
+          <Crasher />
+        </ErrorBoundary>
+        <Text>Reader stays alive</Text>
+      </>,
+    );
+    expect(view.getByText("Reader stays alive")).toBeTruthy();
+    expect(view.queryByText(strings.en.errorTitle)).toBeNull();
+  });
 });
 
 describe("chrome context subscriptions", () => {

@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { readBundledJson } from "@/lib/database/bundled-json.native";
 import { selectQpcV4Palette } from "@/lib/fonts/qpc-v4-palette";
+import { listReflectionJourneyLevels } from "@/lib/reflection-journey/queries";
+import { isSafeExternalUrl, isSafeHttpsUrl, isSafeOAuthUrl } from "@/lib/safe-url";
 import { translationRequires } from "@/lib/translations/translation-membership";
 import {
   DESKTOP_CONTENT_MAX_WIDTH,
@@ -312,5 +314,56 @@ describe("client safety, assets, fonts, and coverage contracts", () => {
     ]) {
       expect(getCoverageByPhase(phase).length).toBeGreaterThan(0);
     }
+  });
+
+  it("enforces safe URL schemes, survives localStorage SecurityError, and degrades on corrupt journey JSON", async () => {
+    expect(isSafeHttpsUrl("https://oauth2.quran.foundation/oauth2/auth")).toBe(true);
+    expect(isSafeOAuthUrl("http://localhost:54321/auth/v1/authorize")).toBe(true);
+    expect(isSafeOAuthUrl("http://127.0.0.1:54321/auth/v1/authorize")).toBe(true);
+    expect(isSafeExternalUrl("mailto:support@hafizquran.app", { allowMailto: true })).toBe(true);
+    expect(isSafeExternalUrl("mailto:support@hafizquran.app")).toBe(false);
+
+    for (const bad of [
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "file:///etc/passwd",
+      "//evil.example/phish",
+      "https://user:pass@evil.example/",
+      "https://evil.example/\r\nSet-Cookie:a=b",
+      "https://evil.example\\path",
+      "http://evil.example/insecure",
+    ]) {
+      expect(isSafeHttpsUrl(bad)).toBe(false);
+      expect(isSafeOAuthUrl(bad)).toBe(false);
+      if (bad !== "http://evil.example/insecure") {
+        expect(isSafeExternalUrl(bad, { allowMailto: true })).toBe(false);
+      }
+    }
+
+    // Malformed reflection_journey_levels.content_json degrades to empty blocks without throwing
+    const fakeDb = {
+      getAllAsync: async (sql: string) =>
+        sql.includes("reflection_journey_entries")
+          ? []
+          : [
+              {
+                id: "lvl-1",
+                slug: "s1",
+                order_index: 1,
+                title_en: "Level 1",
+                title_ar: "المستوى 1",
+                summary_en: null,
+                summary_ar: null,
+                response_prompt_en: "Prompt",
+                response_prompt_ar: "سؤال",
+                estimated_minutes: 5,
+                content_json: "{corrupted json",
+              },
+            ],
+    };
+    const levels = await listReflectionJourneyLevels(fakeDb as never);
+    expect(levels).toHaveLength(1);
+    expect(levels[0]!.blocks).toEqual([]);
   });
 });

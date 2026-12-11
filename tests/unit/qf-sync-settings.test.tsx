@@ -387,6 +387,7 @@ describe("Quran Foundation callback routes", () => {
   it.each([
     ["missing parameters", {}, "Quran Foundation connection failed"],
     ["provider denial", { error: "access_denied", error_description: "Synthetic denial" }, "Synthetic denial"],
+    ["control-char and oversized denial", { error: "access_denied", error_description: `Bad\r\n${"x".repeat(250)}` }, `Bad  ${"x".repeat(195)}`],
     ["failed completion", { code: "invalid", state: "synthetic" }, "Synthetic completion failure"],
   ] as const)("returns %s to Account category", async (_name, params, expected) => {
     mockParams = { ...params };
