@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { MEANINGS_DECK_ID, readDeckReviewSettings, writeDeckReviewSettings } from "@/lib/fsrs/queries";
+import {
+  getDeckCardsForList,
+  MEANINGS_DECK_ID,
+  readDeckReviewSettings,
+  writeDeckReviewSettings,
+} from "@/lib/fsrs/queries";
 import { localDateOf } from "@/lib/habit/dates";
 import { applyPreset, DEFAULT_HIFZ_PLAN, writeHifzPlan } from "@/lib/hifz/plan";
 import { pickMeaningCandidates } from "@/lib/meanings/candidates";
@@ -40,7 +45,14 @@ import { acceptLevelOffer, declineLevelOffer, recordFirstReview } from "@/lib/me
 import { MEANINGS_SETTING_KEYS, readMeaningsSettings } from "@/lib/meanings/settings";
 import { mushafWordTexts } from "@/lib/mushaf/glyph-words";
 import { buildDailyQueue, loadDailyReviewQueue } from "@/lib/study/daily-queue";
-import { fetchWordMeaningAr, fetchWordTranslation } from "@/lib/word/queries";
+import { grammarPosition, meaningPosition } from "@/lib/word/source-positions";
+import {
+  fetchWordMeaningAr,
+  fetchWordTranslation,
+  fetchWordText,
+  fetchWordIrab,
+  upsertUserWordMeaning,
+} from "@/lib/word/queries";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 
 const BUNDLED_TABLES = new Set([
@@ -119,6 +131,101 @@ afterAll(async () => {
 function clearUserTables() {
   for (const table of userTables) store.sql.exec(`DELETE FROM main.${table}`);
 }
+
+describe("word references across study sources", () => {
+  afterEach(clearUserTables);
+
+  it("keeps grammar, English and Arabic attached to the displayed word", async () => {
+    const db = store.db;
+    expect((await fetchWordIrab(db, 7, 61, 3))?.arabic_word).toBe("لَيْسَ");
+    expect(await fetchWordText(db, 7, 61, 2)).toBe("يَٰقَوْمِ");
+    expect(await fetchWordText(db, 7, 61, 10)).toBe("ٱلْعَٰلَمِينَ");
+    expect((await fetchWordMeaningAr(db, 7, 61, 5))?.word).toBe("ضَلاَلَةٌ");
+    expect((await fetchWordTranslation(db, 7, 61, 5))?.translation_en).toBe("error");
+    expect((await fetchWordMeaningAr(db, 7, 61, 6))?.meaning).toBeNull();
+    expect((await fetchWordMeaningAr(db, 3, 112, 6))?.word).toBe("ثُقِفُواْ");
+    expect((await fetchWordMeaningAr(db, 5, 117, 28))?.meaning).toBeNull();
+    expect((await fetchWordMeaningAr(db, 5, 117, 29))?.word).toBe("شَهِيدٌ");
+    expect((await fetchWordMeaningAr(db, 2, 214, 4))?.meaning).toBeNull();
+    expect((await fetchWordMeaningAr(db, 2, 214, 10))?.word).toBe("خَلَوْاْ");
+    expect((await fetchWordMeaningAr(db, 18, 70, 2))?.meaning).toBeNull();
+  });
+
+  it("checks every relocated gloss and grammar span against the actual mushaf words", () => {
+    const grammar = new Map<string, string>();
+    const glosses = new Map<string, string>();
+    for (const row of store.sql.prepare("SELECT surah,ayah,word_pos,arabic_word FROM word_irab").all())
+      grammar.set([row.surah, row.ayah, row.word_pos].join(":"), String(row.arabic_word));
+    for (const row of store.sql.prepare("SELECT surah,ayah,word_pos,word FROM word_meanings_ar").all())
+      glosses.set([row.surah, row.ayah, row.word_pos].join(":"), String(row.word));
+    const used = new Set<string>();
+    const errors: string[] = [];
+    let checked = 0;
+    for (const [key, row] of ayat) {
+      const [s, a] = key.split(":").map(Number);
+      const words = mushafWordTexts(s, a, row.uthmani, row.qcf2);
+      const spans = new Map<number, string[]>();
+      words.forEach((word, i) => {
+        const pos = i + 1;
+        const ref = positionKey(s, a, pos);
+        const target = grammarPosition(s, a, pos);
+        spans.set(target, [...(spans.get(target) ?? []), word]);
+        const m = meaningPosition(s, a, pos);
+        if (m === null) return;
+        const source = positionKey(s, a, m);
+        const gloss = glosses.get(source);
+        if (!gloss) return;
+        used.add(source);
+        if (m === pos) return;
+        checked++;
+        if (!gloss.split(/\s+/).some((part) => sameWord(part, word))) errors.push(ref);
+      });
+      for (const [p, span] of spans) {
+        if (span.length === 1 && words[p - 1] === span[0]) continue;
+        const ref = positionKey(s, a, p);
+        const source = key === "7:61" && p === 3 ? grammar.get("7:61:2") + " " + grammar.get(ref) : grammar.get(ref);
+        if (!source || !sameWord(span.join(" "), source)) errors.push(ref);
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
+    expect(errors).toEqual([]);
+    expect([...glosses.keys()].filter((k) => !used.has(k)).sort()).toEqual(
+      ["18:70:2", "2:249:42", "42:15:15", "4:60:1"].sort(),
+    );
+  });
+
+  it("keeps a custom meaning and saved card IDs at the reader position in individual and batch reads", async () => {
+    await upsertUserWordMeaning(store.db, { surah: 7, ayah: 61, wordPos: 6, word: null, meaning: "private fixture" });
+    expect(await fetchWordMeaningAr(store.db, 7, 61, 6)).toMatchObject({
+      source: "custom",
+      word_pos: 6,
+      meaning: "private fixture",
+    });
+    await upsertUserWordMeaning(store.db, { surah: 7, ayah: 61, wordPos: 5, word: null, meaning: "existing note" });
+    expect(await fetchWordMeaningAr(store.db, 7, 61, 5)).toMatchObject({ source: "custom", meaning: "existing note" });
+    const now = new Date().toISOString();
+    const ids = ["word:7:61:5", "word:7:61:6", "word:7:61:7", "word:3:112:6", "word:2:214:10"];
+    for (const id of ids)
+      store.sql
+        .prepare(
+          `INSERT INTO study_cards (id,deck_id,due,stability,difficulty,elapsed_days,scheduled_days,learning_steps,reps,lapses,state,created_at,updated_at)
+      VALUES (?,?,?,0,0,0,0,0,0,0,0,?,?)`,
+        )
+        .run(id, MEANINGS_DECK_ID, now, now, now);
+    const items = await getDeckCardsForList(store.db, MEANINGS_DECK_ID);
+    expect(items.map((i) => i.id).sort()).toEqual(ids.sort());
+    for (const item of items) {
+      const [, s, a, p] = item.id.split(":").map(Number);
+      const meaning = await fetchWordMeaningAr(store.db, s, a, p);
+      expect(item.title).toBe(await fetchWordText(store.db, s, a, p));
+      expect(item.preview).toBe(meaning?.meaning);
+    }
+    expect(store.sql.prepare("SELECT word_pos FROM user_word_meanings ORDER BY word_pos").all()).toEqual([
+      { word_pos: 5 },
+      { word_pos: 6 },
+    ]);
+  });
+});
 
 describe("meanings lemma index (SPEC 3.6)", () => {
   it("bands lemmas by occurrences, filters Arabic one-word entries, caches per DB, and enforces helpers", async () => {

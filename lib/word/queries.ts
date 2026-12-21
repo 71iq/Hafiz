@@ -1,4 +1,5 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
+import { grammarPosition, meaningPosition } from "./source-positions";
 import type { WordRef } from "./context";
 import { enqueueSync } from "@/lib/database/sync-queue";
 import {
@@ -62,7 +63,7 @@ export async function fetchWordIrab(
 ): Promise<WordIrabRow | null> {
   return db.getFirstAsync<WordIrabRow>(
     "SELECT arabic_word, morphological_tag, syntactic_function, root, lemma, pattern FROM word_irab WHERE surah = ? AND ayah = ? AND word_pos = ?",
-    [surah, ayah, wordPos],
+    [surah, ayah, grammarPosition(surah, ayah, wordPos)],
   );
 }
 
@@ -91,24 +92,7 @@ export async function fetchWordText(
   ayah: number,
   wordPos: number,
 ): Promise<string | null> {
-  const irabRow = await db.getFirstAsync<{ arabic_word: string | null }>(
-    "SELECT arabic_word FROM word_irab WHERE surah = ? AND ayah = ? AND word_pos = ?",
-    [surah, ayah, wordPos],
-  );
-  if (irabRow?.arabic_word?.trim()) return irabRow.arabic_word;
-
-  const row = await db.getFirstAsync<{ word_text: string | null }>(
-    "SELECT word_text FROM word_roots WHERE surah = ? AND ayah = ? AND word_pos = ?",
-    [surah, ayah, wordPos],
-  );
-  if (row?.word_text?.trim()) return row.word_text;
-
-  const translationRow = await db.getFirstAsync<{ word_arabic: string | null }>(
-    "SELECT word_arabic FROM word_translations WHERE surah = ? AND ayah = ? AND word_pos = ?",
-    [surah, ayah, wordPos],
-  );
-  if (translationRow?.word_arabic?.trim()) return translationRow.word_arabic;
-
+  // A grammar record can be a particle or a phrase. Copy and name the selected Quran word.
   const ayahRow = await db.getFirstAsync<{ text_uthmani: string; text_qcf2: string }>(
     "SELECT text_uthmani, text_qcf2 FROM quran_text WHERE surah = ? AND ayah = ?",
     [surah, ayah],
@@ -256,7 +240,7 @@ export type WordMeaningArRow = {
   word_pos: number;
   word: string | null;
   meaning: string | null;
-  /** Where the shown meaning comes from. A bundled meaning takes precedence over a custom one. */
+  /** Where the shown meaning comes from. A corrected lookup preserves an existing personal gloss. */
   source: "bundled" | "custom" | null;
   /** The custom row's creation time, only when the custom meaning is the one shown. */
   custom_created_at: string | null;
@@ -408,11 +392,12 @@ export async function fetchWordMeaningAr(
          ELSE custom.created_at
        END AS custom_created_at
      FROM (SELECT ? AS surah, ? AS ayah, ? AS word_pos) key
-     LEFT JOIN word_meanings_ar base
-       ON base.surah = key.surah AND base.ayah = key.ayah AND base.word_pos = key.word_pos
      LEFT JOIN user_word_meanings custom
-       ON custom.surah = key.surah AND custom.ayah = key.ayah AND custom.word_pos = key.word_pos`,
-    [surah, ayah, wordPos],
+       ON custom.surah = key.surah AND custom.ayah = key.ayah AND custom.word_pos = key.word_pos
+     LEFT JOIN word_meanings_ar base
+       ON base.surah = key.surah AND base.ayah = key.ayah AND base.word_pos = ?
+       AND (custom.meaning IS NULL OR base.word_pos = key.word_pos)`,
+    [surah, ayah, wordPos, meaningPosition(surah, ayah, wordPos)],
   );
 }
 

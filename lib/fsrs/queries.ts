@@ -1,4 +1,6 @@
 import type { SQLiteBindValue } from "expo-sqlite";
+import { meaningPosition } from "@/lib/word/source-positions";
+import { mushafWordTexts } from "@/lib/mushaf/glyph-words";
 import { recallTaskId } from "./matching-recalls";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { createEmptyCard } from "./scheduler";
@@ -676,17 +678,11 @@ function getReviewEligibleAt(row: { due: string; buried_until: string | null }):
 }
 
 type WordListInfo = {
-  word_arabic: string | null;
   translation_en: string | null;
-  meaning_word: string | null;
   meaning_ar: string | null;
-  arabic_word: string | null;
 };
 
-/**
- * Bulk-load word translations, Arabic meanings (bundled + custom) and i'rab word text for all word
- * cards in a list, eliminating the 6 queries-per-card N+1 loop on the meanings deck.
- */
+/** Keep saved positions separate from the source coordinates, including in bulk deck previews. */
 async function loadWordListLookup(
   db: DatabaseExecutor,
   cardIds: readonly string[],
@@ -717,75 +713,43 @@ async function loadWordListLookup(
     const params: number[] = [];
     for (const a of batch) params.push(a.surah, a.ayah);
     const fetched = await db.getAllAsync<AyahListInfo & { surah: number; ayah: number }>(
-      `SELECT q.surah, q.ayah, q.text_uthmani, q.text_search, s.name_arabic, s.name_english, t.text_en
+      `SELECT q.surah, q.ayah, q.text_uthmani, q.text_qcf2, q.text_search, s.name_arabic, s.name_english, t.text_en
          FROM quran_text q
          JOIN surahs s ON s.number = q.surah
          LEFT JOIN translations t ON t.surah = q.surah AND t.ayah = q.ayah
         WHERE (q.surah, q.ayah) IN (VALUES ${valuesSql})`,
       params,
     );
-    for (const row of fetched) ayahs.set(`${row.surah}:${row.ayah}`, row);
+    for (const row of fetched) {
+      row.words = mushafWordTexts(row.surah, row.ayah, row.text_uthmani, row.text_qcf2 ?? "");
+      ayahs.set(`${row.surah}:${row.ayah}`, row);
+    }
   }
 
   const words = new Map<string, WordListInfo>();
-  const ensure = (k: string): WordListInfo => {
-    let entry = words.get(k);
-    if (!entry) {
-      entry = { word_arabic: null, translation_en: null, meaning_word: null, meaning_ar: null, arabic_word: null };
-      words.set(k, entry);
-    }
-    return entry;
-  };
-
   const wordList = [...uniqueWords.values()];
-  const WORD_BATCH = 300; // 300 * 3 = 900 params < 999
+  const WORD_BATCH = 240; // 4 parameters per card, below SQLite's 999 parameter limit.
   for (let i = 0; i < wordList.length; i += WORD_BATCH) {
     const batch = wordList.slice(i, i + WORD_BATCH);
-    const valuesSql = batch.map(() => "(?, ?, ?)").join(", ");
-    const params: number[] = [];
-    for (const w of batch) params.push(w.surah, w.ayah, w.wordPos);
-    const [wtRows, wmRows, uwmRows, wiRows] = await Promise.all([
-      db.getAllAsync<{
-        surah: number;
-        ayah: number;
-        word_pos: number;
-        word_arabic: string | null;
-        translation_en: string | null;
-      }>(
-        `SELECT surah, ayah, word_pos, word_arabic, translation_en FROM word_translations WHERE (surah, ayah, word_pos) IN (VALUES ${valuesSql})`,
-        params,
-      ),
-      db.getAllAsync<{ surah: number; ayah: number; word_pos: number; word: string | null; meaning: string | null }>(
-        `SELECT surah, ayah, word_pos, word, meaning FROM word_meanings_ar WHERE (surah, ayah, word_pos) IN (VALUES ${valuesSql})`,
-        params,
-      ),
-      db.getAllAsync<{ surah: number; ayah: number; word_pos: number; word: string | null; meaning: string | null }>(
-        `SELECT surah, ayah, word_pos, word, meaning FROM user_word_meanings WHERE (surah, ayah, word_pos) IN (VALUES ${valuesSql})`,
-        params,
-      ),
-      db.getAllAsync<{ surah: number; ayah: number; word_pos: number; arabic_word: string | null }>(
-        `SELECT surah, ayah, word_pos, arabic_word FROM word_irab WHERE (surah, ayah, word_pos) IN (VALUES ${valuesSql})`,
-        params,
-      ),
+    const values = batch.map(() => "(?,?,?,?)").join(",");
+    const params = batch.flatMap(({ surah, ayah, wordPos }) => [
+      surah,
+      ayah,
+      wordPos,
+      meaningPosition(surah, ayah, wordPos),
     ]);
-    for (const row of wtRows) {
-      const e = ensure(`${row.surah}:${row.ayah}:${row.word_pos}`);
-      e.word_arabic = row.word_arabic;
-      e.translation_en = row.translation_en;
-    }
-    for (const row of uwmRows) {
-      const e = ensure(`${row.surah}:${row.ayah}:${row.word_pos}`);
-      e.meaning_word = row.word;
-      e.meaning_ar = row.meaning;
-    }
-    for (const row of wmRows) {
-      const e = ensure(`${row.surah}:${row.ayah}:${row.word_pos}`);
-      if (row.word && row.word.length > 0) e.meaning_word = row.word;
-      if (row.meaning !== null && row.meaning.trim() !== "") e.meaning_ar = row.meaning;
-    }
-    for (const row of wiRows) {
-      ensure(`${row.surah}:${row.ayah}:${row.word_pos}`).arabic_word = row.arabic_word;
-    }
+    const fetched = await db.getAllAsync<WordListInfo & { surah: number; ayah: number; word_pos: number }>(
+      `WITH requested(surah,ayah,word_pos,meaning_pos) AS (VALUES ${values})
+       SELECT r.surah,r.ayah,r.word_pos,wt.translation_en,
+              CASE WHEN TRIM(base.meaning) != '' THEN base.meaning ELSE custom.meaning END AS meaning_ar
+       FROM requested r
+       LEFT JOIN word_translations wt ON wt.surah=r.surah AND wt.ayah=r.ayah AND wt.word_pos=r.word_pos
+       LEFT JOIN user_word_meanings custom ON custom.surah=r.surah AND custom.ayah=r.ayah AND custom.word_pos=r.word_pos
+       LEFT JOIN word_meanings_ar base ON base.surah=r.surah AND base.ayah=r.ayah AND base.word_pos=r.meaning_pos
+         AND (custom.meaning IS NULL OR base.word_pos=r.word_pos)`,
+      params,
+    );
+    for (const row of fetched) words.set(`${row.surah}:${row.ayah}:${row.word_pos}`, row);
   }
   return { ayahs, words };
 }
@@ -833,6 +797,8 @@ export async function getDeckCardsForList(db: AppDatabase, deckId: string): Prom
 }
 
 type AyahListInfo = {
+  words?: string[];
+  text_qcf2?: string;
   text_uthmani: string;
   text_search: string | null;
   name_arabic: string;
@@ -953,46 +919,17 @@ async function decorateDeckCardListItem(
   ];
   if (parsed.kind === "word" && parsed.wordPos) {
     const cachedWord = wordLookup?.words.get(`${parsed.surah}:${parsed.ayah}:${parsed.wordPos}`);
-    const [wordRow, wordMeaningRow, wordIrabRow] = wordLookup
-      ? [
-          cachedWord ? { word_arabic: cachedWord.word_arabic, translation_en: cachedWord.translation_en } : null,
-          cachedWord ? { word: cachedWord.meaning_word, meaning: cachedWord.meaning_ar } : null,
-          cachedWord ? { arabic_word: cachedWord.arabic_word } : null,
-        ]
-      : await Promise.all([
-          db.getFirstAsync<{ word_arabic: string | null; translation_en: string | null }>(
-            "SELECT word_arabic, translation_en FROM word_translations WHERE surah = ? AND ayah = ? AND word_pos = ?",
-            [parsed.surah, parsed.ayah, parsed.wordPos],
-          ),
-          db.getFirstAsync<{ word: string | null; meaning: string | null }>(
-            `SELECT
-               COALESCE(NULLIF(base.word, ''), custom.word) AS word,
-               CASE
-                 WHEN base.meaning IS NOT NULL AND TRIM(base.meaning) != '' THEN base.meaning
-                 ELSE custom.meaning
-               END AS meaning
-             FROM (SELECT ? AS surah, ? AS ayah, ? AS word_pos) key
-             LEFT JOIN word_meanings_ar base
-               ON base.surah = key.surah AND base.ayah = key.ayah AND base.word_pos = key.word_pos
-             LEFT JOIN user_word_meanings custom
-               ON custom.surah = key.surah AND custom.ayah = key.ayah AND custom.word_pos = key.word_pos`,
-            [parsed.surah, parsed.ayah, parsed.wordPos],
-          ),
-          db.getFirstAsync<{ arabic_word: string | null }>(
-            "SELECT arabic_word FROM word_irab WHERE surah = ? AND ayah = ? AND word_pos = ?",
-            [parsed.surah, parsed.ayah, parsed.wordPos],
-          ),
-        ]);
+    // All saved word cards are loaded through loadWordListLookup. Smart decks contain ayah references.
     const reference = `${parsed.surah}:${parsed.ayah}:${parsed.wordPos}`;
-    const word = wordIrabRow?.arabic_word ?? wordMeaningRow?.word ?? wordRow?.word_arabic ?? reference;
-    const preview = wordMeaningRow?.meaning ?? wordRow?.translation_en ?? ayahRow?.text_uthmani ?? "";
+    const word = cached?.words?.[parsed.wordPos - 1] ?? reference;
+    const preview = cachedWord?.meaning_ar ?? cachedWord?.translation_en ?? ayahRow?.text_uthmani ?? "";
     const searchText = [
       normalizedRow.id,
       reference,
       word,
       preview,
-      wordRow?.translation_en,
-      wordMeaningRow?.meaning,
+      cachedWord?.translation_en,
+      cachedWord?.meaning_ar,
       ...commonSearch,
     ]
       .filter(Boolean)

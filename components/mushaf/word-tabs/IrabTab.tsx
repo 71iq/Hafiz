@@ -5,6 +5,7 @@ import {
   fetchWordIrabDaasForAyah,
   type WordIrabDaasRow,
 } from "@/lib/word/queries";
+import { grammarPosition } from "@/lib/word/source-positions";
 import { useStrings } from "@/lib/i18n/useStrings";
 import { useSettings } from "@/lib/settings/context";
 import { textStartStyle } from "@/lib/ui/direction";
@@ -81,7 +82,7 @@ export function IrabTab({ surah, ayah, wordPos, onScrollToMatch }: Props) {
         </Text>
       ) : null}
       {groupedRows.map(({ row, wordPositions }) => {
-        const isMatch = wordPositions.includes(wordPos);
+        const isMatch = wordPositions.includes(grammarPosition(surah, ayah, wordPos));
         return (
           <View
             key={`${row.surah}-${row.ayah}-${row.word_pos}`}

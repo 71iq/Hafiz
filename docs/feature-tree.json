@@ -352,7 +352,7 @@
             },
             {
               "id": "shared.worddetail.meaning",
-              "title": "Meaning tab + add to vocabulary",
+              "title": "Meaning tab and study cards match the selected word and retain personal meanings",
               "kind": "widget",
               "cases": ["WORD-05"],
               "uses": [],
@@ -370,7 +370,7 @@
             },
             {
               "id": "shared.worddetail.irab",
-              "title": "Grammar (I'rab) and Morphology (Tasreef) tabs",
+              "title": "Grammar and morphology follow the selected word across joined and split source records",
               "kind": "widget",
               "cases": ["WORD-07"],
               "uses": [],

@@ -3,8 +3,8 @@
  *
  * `text_qcf2` holds the ayah's page-font glyphs, then its end marker. Three numberings meet on it:
  * - glyphs, as the reader and the page layout count them, marks included;
- * - mushaf words, as the word tables (`word_translations`, `word_roots`, `word_meanings_ar`,
- *   `word_irab`) and meaning card ids count them: no marks, and "بَعْدَ مَا" as one word;
+ * - mushaf words, as roots, English glosses and card ids count them: no marks, and "بَعْدَ مَا"
+ *   as one word. Grammar and Arabic meanings use the adapter in lib/word/source-positions;
  * - Unicode words of `text_uthmani`, split on spaces, where "بَعْدَ مَا" is two.
  *
  * Drawing every glyph of the 6,236 ayat in its page font gave exactly four layouts:
