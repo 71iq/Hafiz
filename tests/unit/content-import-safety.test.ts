@@ -5,6 +5,7 @@ import { createConnectionOwner } from "@/lib/database/connection-owner";
 import { ensureTafsirSourceImported, resolveContentImportState } from "@/lib/database/init";
 import type { AppDatabase } from "@/lib/database/types";
 import { TAFSIR_SOURCES } from "@/lib/tafsir/sources";
+import { readActiveTranslations } from "@/lib/translations/active";
 import { importTranslation, TranslationImportCancelled } from "@/lib/translations/import";
 import { deferred, flushMicrotasks } from "@/tests/jest/async";
 
@@ -473,7 +474,7 @@ describe("atomic active-translation replacement and W14 cancellation", () => {
   const snapshot = () => ({
     target: rows(),
     other: h.sql.prepare("SELECT * FROM other_content").all(),
-    settings: h.sql.prepare("SELECT * FROM user_settings ORDER BY key").all(),
+    settings: h.sql.prepare("SELECT key,value FROM user_settings ORDER BY key").all(),
     queue: h.sql.prepare("SELECT * FROM sync_queue ORDER BY id").all(),
   });
 
@@ -483,7 +484,7 @@ describe("atomic active-translation replacement and W14 cancellation", () => {
     h = openHarness(`PRAGMA foreign_keys=ON;
       CREATE TABLE translation_active (surah INTEGER NOT NULL,ayah INTEGER NOT NULL,text TEXT NOT NULL,PRIMARY KEY(surah,ayah));
       CREATE TABLE other_content (value TEXT); INSERT INTO other_content VALUES ('unrelated retained');
-      CREATE TABLE user_settings (key TEXT PRIMARY KEY,value TEXT); INSERT INTO user_settings VALUES ('translation_active_lang','old-language');
+      CREATE TABLE user_settings (key TEXT PRIMARY KEY,value TEXT,updated_at TEXT,deleted_at TEXT); INSERT INTO user_settings (key,value) VALUES ('translation_active_lang','old-language');
       CREATE TABLE sync_queue (id INTEGER PRIMARY KEY,data TEXT,status TEXT); INSERT INTO sync_queue VALUES (1,'retained queue','pending');
       INSERT INTO translation_active VALUES (1,1,'old one'),(1,2,'old two');`);
   });
@@ -491,6 +492,15 @@ describe("atomic active-translation replacement and W14 cancellation", () => {
   afterEach(async () => {
     for (const r of releases) r();
     await h.owner.close();
+  });
+
+  it("withholds stale, damaged and missing text without modifying the source", async () => {
+    mockLoadTranslation = async () =>
+      ["valid", "bad\uFFFDtext", "  "].map((text, i) => ({ surah: 1, ayah: i + 1, text }));
+    await importTranslation(h.db, "fr");
+    expect(await readActiveTranslations(h.db, "ur", 1, 1, 3)).toEqual([]);
+    expect(await readActiveTranslations(h.db, "fr", 1, 1, 3)).toEqual([{ surah: 1, ayah: 1, text: "valid" }]);
+    expect(rows()).toHaveLength(3);
   });
 
   it("retains old content on loader error, missing bundle, pending load, and W14 cancellation, then replaces cleanly", async () => {
@@ -513,7 +523,7 @@ describe("atomic active-translation replacement and W14 cancellation", () => {
     await expect(cancelling).rejects.toBeInstanceOf(TranslationImportCancelled);
     expect([snapshot(), h.commands]).toEqual([before, []]);
 
-    // Keeps old rows while async load pending, then replaces atomically without changing metadata
+    // The active language must change in the same commit as its rows.
     const gLoad = makeGate(releases);
     mockLoadTranslation = async () => { await gLoad.wait(); return candidate(); };
     const importing = importTranslation(h.db, "synthetic-language");
@@ -522,20 +532,35 @@ describe("atomic active-translation replacement and W14 cancellation", () => {
       expect([snapshot(), h.commands]).toEqual([before, []]);
     } finally { gLoad.release(); }
     await importing;
-    expect(snapshot()).toEqual({ ...before, target: candidate() });
+    expect(snapshot()).toEqual({
+      ...before,
+      target: candidate(),
+      settings: [{ key: "translation_active_lang", value: "synthetic-language" }],
+    });
   });
 
-  it.each(["candidate:1", "candidate:701"])("rolls back INSERT trigger rejection at %s and retries", async (failedText) => {
-    h.sql.exec("CREATE TEMP TABLE rejected_translation (value TEXT)");
-    h.sql.prepare("INSERT INTO rejected_translation VALUES (?)").run(failedText);
-    h.sql.exec("CREATE TEMP TRIGGER reject_translation BEFORE INSERT ON translation_active WHEN NEW.text IN (SELECT value FROM rejected_translation) BEGIN SELECT RAISE(ABORT,'synthetic translation INSERT rejected'); END;");
-    const before = snapshot();
-    await expect(importTranslation(h.db, "synthetic-language")).rejects.toThrow("synthetic translation INSERT rejected");
-    expect([snapshot(), h.commands.filter((c) => c === "ROLLBACK").length]).toEqual([before, 1]);
-    h.sql.exec("DROP TRIGGER reject_translation");
-    await importTranslation(h.db, "synthetic-language");
-    expect(snapshot()).toEqual({ ...before, target: candidate() });
-  });
+  it.each(["candidate:1", "candidate:701"])(
+    "rolls back INSERT trigger rejection at %s and retries",
+    async (failedText) => {
+      h.sql.exec("CREATE TEMP TABLE rejected_translation (value TEXT)");
+      h.sql.prepare("INSERT INTO rejected_translation VALUES (?)").run(failedText);
+      h.sql.exec(
+        "CREATE TEMP TRIGGER reject_translation BEFORE INSERT ON translation_active WHEN NEW.text IN (SELECT value FROM rejected_translation) BEGIN SELECT RAISE(ABORT,'synthetic translation INSERT rejected'); END;",
+      );
+      const before = snapshot();
+      await expect(importTranslation(h.db, "synthetic-language")).rejects.toThrow(
+        "synthetic translation INSERT rejected",
+      );
+      expect([snapshot(), h.commands.filter((c) => c === "ROLLBACK").length]).toEqual([before, 1]);
+      h.sql.exec("DROP TRIGGER reject_translation");
+      await importTranslation(h.db, "synthetic-language");
+      expect(snapshot()).toEqual({
+        ...before,
+        target: candidate(),
+        settings: [{ key: "translation_active_lang", value: "synthetic-language" }],
+      });
+    },
+  );
 
   it("rolls back deferred-constraint COMMIT failure, serializes concurrent generations, and never replays lost COMMIT ack", async () => {
     h.sql.exec(`CREATE TEMP TABLE commit_parent (id INTEGER PRIMARY KEY);
@@ -552,7 +577,7 @@ describe("atomic active-translation replacement and W14 cancellation", () => {
     let held = false, observedCount: number | undefined;
     h.beforeExecute = async (src, vals) => {
       if (!held && src.startsWith("INSERT INTO translation_active") && vals[2] === "A:1") { held = true; await aInsert.wait(); }
-      if (src === "INSERT INTO user_settings VALUES (?, ?)") observedCount = rows().length;
+      if (src === "INSERT INTO user_settings (key,value) VALUES (?, ?)") observedCount = rows().length;
     };
     const first = importTranslation(h.db, "A"), second = importTranslation(h.db, "B");
     void first.catch(() => {}); void second.catch(() => {});
@@ -562,13 +587,16 @@ describe("atomic active-translation replacement and W14 cancellation", () => {
       await bLoad.waitForStart();
       aLoad.release();
       await aInsert.waitForStart();
-      ordinary = h.db.runAsync("INSERT INTO user_settings VALUES (?, ?)", "ordinary-write", "retained");
+      ordinary = h.db.runAsync("INSERT INTO user_settings (key,value) VALUES (?, ?)", "ordinary-write", "retained");
       bLoad.release();
       await flushMicrotasks(80);
     } finally { aLoad.release(); bLoad.release(); aInsert.release(); }
     await Promise.all([first, second, ordinary]);
     expect([observedCount, rows()]).toEqual([1002, candidate("B:", 1001)]);
-    expect(snapshot().settings).toEqual([{ key: "ordinary-write", value: "retained" }, ...before.settings]);
+    expect(snapshot().settings).toEqual([
+      { key: "ordinary-write", value: "retained" },
+      { key: "translation_active_lang", value: "B" },
+    ]);
 
     // Lost COMMIT ack never replays
     h.beforeExecute = null;

@@ -279,7 +279,7 @@
             },
             {
               "id": "shared.ayahdetail.translation",
-              "title": "Translation and tafsir tabs, Manage sources",
+              "title": "Translation checks the selected source and withholds damaged text, tafsir tab and Manage sources",
               "kind": "widget",
               "cases": ["AYAH-07"],
               "uses": ["shared.tafsirpicker"],

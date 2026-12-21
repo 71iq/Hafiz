@@ -1,4 +1,5 @@
 import type { AppDatabase } from "@/lib/database/types";
+import { putUserSetting } from "@/lib/database/user-settings";
 import { insertPreparedRows } from "@/lib/database/bulk-insert";
 import { loadTranslation } from "./translation-requires";
 
@@ -38,6 +39,8 @@ export async function importTranslation(
       "INSERT INTO translation_active (surah, ayah, text) VALUES (?, ?, ?)",
       data.map((row: { surah: number; ayah: number; text: string }) => [row.surah, row.ayah, row.text]),
     );
+    // The owner must commit with the rows, even if a different selection wins while this one loads.
+    await putUserSetting(tx, "translation_active_lang", langCode);
   });
 
   const elapsed = ((Date.now() - start) / 1000).toFixed(1);

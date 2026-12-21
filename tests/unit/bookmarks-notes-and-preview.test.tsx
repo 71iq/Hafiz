@@ -637,7 +637,7 @@ describe.each(["en", "ar"] as const)("JourneyAyahCard in %s", (language) => {
     mockDb.getAllAsync.mockResolvedValue([code === "en" ? { surah: 7, ayah: 4, text_en: literal } : { surah: 7, ayah: 4, text: literal }]);
     const view = render(<JourneyAyahCard block={{ type: "translation", ...range }} />);
     await settle();
-    expectQuery(table, [7, 3, 5]);
+    expectQuery(table, code === "en" ? [7, 3, 5] : [7, 3, 5, code]);
     const text = view.getByText(literal, { normalizer: (v) => v });
     expect(text.props.children).toBe(literal);
     expect(StyleSheet.flatten(text.props.style)).toEqual({

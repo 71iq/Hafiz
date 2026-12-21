@@ -466,7 +466,10 @@ describe("settings hydration, readiness, device-only prefs, and rollback", () =>
     expect(r3.result.current.isTranslationLoading).toBe(false);
 
     const imp = deferred<void>();
-    mockImportTranslation.mockImplementationOnce(() => imp.promise);
+    mockImportTranslation.mockImplementationOnce(async (_, language) => {
+      await imp.promise;
+      f3.settings.set("translation_active_lang", language);
+    });
     let importing: Promise<void> | undefined;
     act(() => { importing = r3.result.current.setTranslationLanguage("fr"); });
     expect(r3.result.current.isTranslationLoading).toBe(true);

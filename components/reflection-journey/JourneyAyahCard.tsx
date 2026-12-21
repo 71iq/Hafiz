@@ -18,6 +18,7 @@ import {
   quranPageFontPaletteStyle,
 } from "@/lib/fonts/loader";
 import { interpolate, useStrings } from "@/lib/i18n/useStrings";
+import { readActiveTranslations } from "@/lib/translations/active";
 import { DEFAULT_LANGUAGE, getLanguageByCode } from "@/lib/translations/languages";
 import { localizeReflectionJourneyText } from "@/lib/reflection-journey/schema";
 import type {
@@ -70,6 +71,7 @@ export function JourneyAyahCard({ block }: Props) {
     isRTL,
     uiLanguage,
     translationLanguage,
+    isTranslationLoading,
     tafseerSource,
     quranRenderFontStyle: quranFontStyle,
     quranMarkerStyle,
@@ -94,7 +96,7 @@ export function JourneyAyahCard({ block }: Props) {
   const blockKey =
     block.type === "recitation_placeholder"
       ? null
-      : `${block.type}:${block.surah}:${block.ayahStart}:${block.ayahEnd}:${translationLanguage}:${tafseerId}:${attempt}`;
+      : `${block.type}:${block.surah}:${block.ayahStart}:${block.ayahEnd}:${translationLanguage}:${isTranslationLoading}:${tafseerId}:${attempt}`;
   const blockLoad = useKeyedLoad<BlockData>(
     blockKey,
     async () => {
@@ -112,10 +114,7 @@ export function JourneyAyahCard({ block }: Props) {
                 "SELECT surah, ayah, text_en FROM translations WHERE surah = ? AND ayah BETWEEN ? AND ? ORDER BY ayah ASC",
                 [block.surah, block.ayahStart, block.ayahEnd],
               )
-            : await db.getAllAsync<TextRow>(
-                "SELECT surah, ayah, text FROM translation_active WHERE surah = ? AND ayah BETWEEN ? AND ? ORDER BY ayah ASC",
-                [block.surah, block.ayahStart, block.ayahEnd],
-              );
+            : await readActiveTranslations(db, translationLanguage, block.surah, block.ayahStart, block.ayahEnd);
         return {
           quranRows: [],
           textRows: rows.map((row) => ({ surah: row.surah, ayah: row.ayah, text: "text_en" in row ? row.text_en : row.text })),
@@ -338,6 +337,11 @@ export function JourneyAyahCard({ block }: Props) {
 
         {!loading && !failed && (block.type === "translation" || block.type === "tafseer") && (
           <View className="gap-3">
+            {block.type === "translation" && textRows.length < block.ayahEnd - block.ayahStart + 1 && (
+              <Text style={manropeStyle(15, "regular", { dir: isRTL, color: muted })}>
+                {s.reflectionJourneyTranslationMissing}
+              </Text>
+            )}
             {textRows.map((row) =>
               renderRow(
                 row,

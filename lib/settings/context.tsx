@@ -693,7 +693,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           setIsTranslationLoading(true);
           try {
             await importTranslation(db, nextTranslationLanguage, { shouldContinue: isLatest });
-            if (isLatest()) await writeSetting(db, "translation_active_lang", nextTranslationLanguage);
           } catch (e) {
             if (!(e instanceof TranslationImportCancelled)) {
               console.warn("[Settings] Failed to re-import translation:", e);
@@ -912,7 +911,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const setTranslationLanguage = useCallback(
     async (code: string, options: { isCurrent?: () => boolean } = {}) => {
       // Re-selecting the current language while another import is still running cancels that import.
-      if (code === latestValues.current.translationLanguage && !translationLoadingRef.current) return;
+      if (
+        code === DEFAULT_LANGUAGE &&
+        code === latestValues.current.translationLanguage &&
+        !translationLoadingRef.current
+      )
+        return;
       if (!db) throw new Error("Database not initialized");
       const request = ++asyncCounters.current.translationRequest;
       const isLatest = () => mountedRef.current && asyncCounters.current.translationRequest === request;
@@ -932,8 +936,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         await importTranslation(db, code, {
           shouldContinue: () => isLatest() && (options.isCurrent?.() ?? true),
         });
-        // The rows are committed now, so record them even if a newer choice was made meanwhile.
-        await writeSetting(db, "translation_active_lang", code);
         if (!isLatest()) return;
         patchValues({ translationLanguage: code });
         await writeSetting(db, "translation_language", code);

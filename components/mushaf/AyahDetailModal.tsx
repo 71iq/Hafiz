@@ -55,6 +55,7 @@ import { useSelection } from "@/lib/selection/context";
 import { useSettings } from "@/lib/settings/context";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { AVAILABLE_TAFSIR_SOURCES, type TafsirSourceId } from "@/lib/tafsir/sources";
+import { readActiveTranslations } from "@/lib/translations/active";
 import { DEFAULT_LANGUAGE, getLanguageByCode } from "@/lib/translations/languages";
 import { manropeStyle, mirroredRowStyle, textStartStyle } from "@/lib/ui/direction";
 import { loadFailed, loadedValue, useAsyncValue, useKeyedLoad, type KeyedLoad } from "@/lib/ui/use-async-load";
@@ -121,6 +122,7 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
   const { width, height } = useWindowDimensions();
   const {
     translationLanguage,
+    isTranslationLoading,
     recitationId,
     uiLanguage,
     isRTL,
@@ -172,7 +174,7 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
   const showTranslation = open && !!langInfo;
   const translationIsRtl = langInfo?.direction === "rtl";
   const tafsirKey = `${targetKey}#${tafsirReloadKey}`;
-  const translationKey = `${targetKey}#${translationLanguage}`;
+  const translationKey = `${targetKey}#${translationLanguage}#${isTranslationLoading}`;
 
   const adjacentAyahsLoaded = useAsyncValue<{ key: string; value: AdjacentAyahs } | null>(
     activeTarget ? targetKey : null,
@@ -217,10 +219,15 @@ function AyahDetailModalOpen({ target, onClose, onNavigate, initialTab = "tafsir
               "SELECT text_en FROM translations WHERE surah = ? AND ayah = ?",
               [activeTarget!.surah, activeTarget!.ayah],
             )
-          : await db.getFirstAsync<{ text: string }>(
-              "SELECT text FROM translation_active WHERE surah = ? AND ayah = ?",
-              [activeTarget!.surah, activeTarget!.ayah],
-            );
+          : (
+              await readActiveTranslations(
+                db,
+                translationLanguage,
+                activeTarget!.surah,
+                activeTarget!.ayah,
+                activeTarget!.ayah,
+              )
+            )[0];
       return ((row && ("text_en" in row ? row.text_en : row.text)) ?? "").trim();
     },
     "[AyahDetailModal] Failed to load translation:",
