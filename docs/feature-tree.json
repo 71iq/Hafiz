@@ -297,7 +297,7 @@
             },
             {
               "id": "shared.ayahdetail.qiraat",
-              "title": "Qira'at tab (shown when the ayah has qira'at)",
+              "title": "Qira'at tab and study answers preserve the source's reading qualifications",
               "kind": "widget",
               "cases": ["AYAH-08"],
               "uses": [],
@@ -482,7 +482,7 @@
         },
         {
           "id": "home.wird.break",
-          "title": "Excuse or pause sheet",
+          "title": "Excuse or pause sheet shows the illness and travel hadith only for those reasons",
           "kind": "widget",
           "cases": ["WIRD-05", "WIRD-06"],
           "uses": ["shared.overlay"],
@@ -2123,7 +2123,7 @@
     },
     {
       "id": "public",
-      "title": "Public pages",
+      "title": "Public pages and credits for Arabic and English surah information",
       "kind": "screen",
       "cases": ["PUBLIC-01", "PUBLIC-02", "PUBLIC-03"],
       "uses": [],

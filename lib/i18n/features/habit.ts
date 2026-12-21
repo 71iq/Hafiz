@@ -69,7 +69,8 @@ export const habitStrings = {
     habitGoalSet: "Goal set: {{days}}",
     habitMilestoneTitle: "{{days}} in a row",
     habitRestSuggestion: "You have reviewed for 45 minutes. A short rest helps it settle.",
-    habitStruggleReward: "\"The one who recites with difficulty has two rewards.\" (Muslim 798)",
+    habitStruggleReward:
+      '"The one who recites the Quran, stumbling over it and finding it difficult, has two rewards." (Muslim 798)',
     habitExitTitle: "Leave this review?",
     habitExitBody: "Every grade you gave is already saved.",
     habitExitBodyHalf: "Every grade you gave is already saved. This page is not graded yet.",

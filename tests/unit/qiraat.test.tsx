@@ -48,8 +48,8 @@ describe("Qira'at parser", () => {
       raw: "عنوان قرئ: one وقرئ شاذا: two قرئ  شاذا : three وقرئ: four",
       expected: [
         { heading: "عنوان", body: "one" },
-        { heading: null, body: "two" },
-        { heading: null, body: "three" },
+        { heading: null, body: "وقرئ شاذا: two" },
+        { heading: null, body: "قرئ  شاذا : three" },
         { heading: null, body: "four" },
       ],
     },
@@ -90,6 +90,12 @@ describe("Qira'at parser", () => {
     expect(parseQiraatText(raw)).toEqual(expected);
   });
 
+  it("keeps a reading qualified even when other readings share its heading", () => {
+    const blocks = parseQiraatText("عنوان قرئ: أول وقرئ شاذا: ثان");
+    expect(blocks[0].body).toBe("أول");
+    expect(blocks[1].body).toBe("وقرئ شاذا: ثان");
+  });
+
   it("roundtrips every generated body once and in order", () => {
     const body = fc
       .array(fc.constantFrom("a", "ن", "ص", "١", "2", "\n", " ", ".", "-", "🧪", "\t"), { maxLength: 40 })
@@ -104,7 +110,9 @@ describe("Qira'at parser", () => {
         const raw = `${heading} ${readings.map(([token, text]) => `${token} ${text}`).join(" ")}`;
         const parsed = parseQiraatText(raw);
         const norm = (v: string) => v.replace(/\s+/g, "");
-        expect(parsed.map((b) => norm(b.body))).toEqual(readings.map(([, text]) => norm(text)));
+        expect(parsed.map((b) => norm(b.body))).toEqual(
+          readings.map(([token, text]) => norm((token.includes("شاذا") ? token : "") + text)),
+        );
         expect(parsed.map((b) => b.heading)).toEqual(readings.map((_, i) => (i === 0 ? heading || null : null)));
       }),
       { seed: 506096, numRuns: 500 },
@@ -132,7 +140,10 @@ describe("Qira'at parser", () => {
       if (parts.length > 1) {
         const bodies = parts
           .filter((_: string, i: number) => i > 0 && i % 2 === 0)
-          .map((b: string) => b.trim())
+          .map(
+            (b: string, i: number) =>
+              b.trim() && (parts[2 * i + 1].includes("شاذا") ? parts[2 * i + 1] : "") + b.trim(),
+          )
           .filter(Boolean);
         if (JSON.stringify(parsed.map((b) => norm(b.body))) !== JSON.stringify(bodies.map(norm))) bodyMismatches += 1;
         expectedContent = bodies.length ? norm(parts[0].replace(/[:.\s]+$/, "").trim() + bodies.join("")) : "";

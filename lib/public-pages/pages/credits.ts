@@ -16,7 +16,8 @@ const CREDIT_LINES_EN = [
   "Tafsir Al Jalalayn - English: QUL / Tarteel AI",
   "Bridges translation: Fadel Soliman via QUL / Tarteel AI",
   "Mutashabihat and similar ayah tails: NourQuran.com.",
-  "Surah information: Sayyid Abul Ala Maududi - Tafhim al-Qur'an - The Meaning of the Quran",
+  "Surah information in Arabic: Quranpedia",
+  "Surah information in English: Sayyid Abul Ala Maududi - Tafhim al-Qur'an - The Meaning of the Quran",
   "Tajweed markings: cpfair/quran-tajweed (CC BY 4.0)",
   "Tajweed descriptions: adapted from educational sources",
 ];
@@ -37,7 +38,8 @@ const CREDIT_LINES_AR = [
   "تفسير الجلالين بالإنجليزية: QUL / Tarteel AI",
   "ترجمة Bridges: فاضل سليمان عبر QUL / Tarteel AI",
   "المتشابهات وخواتيم الآيات: موقع نور قرآن NourQuran.com (بإذن مسبق).",
-  "معلومات السور: سيد أبو الأعلى المودودي - تفهيم القرآن - The Meaning of the Quran",
+  "معلومات السور بالعربية: Quranpedia",
+  "معلومات السور بالإنجليزية: سيد أبو الأعلى المودودي - تفهيم القرآن - The Meaning of the Quran",
   "علامات التجويد (cpfair/quran-tajweed، CC BY 4.0)",
   "شرح أحكام التجويد - بتصرف من مصادر تعليمية متعددة",
 ];

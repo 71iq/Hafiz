@@ -301,9 +301,11 @@ function HabitBreakSheetContent({ open, onClose, db, pause, language, isDark, s,
             <Text dir={dir} variant="caption" style={{ lineHeight: 18 }}>
               {s.habitExcuseHint}
             </Text>
-            <Text dir={dir} variant="caption" style={{ lineHeight: 18 }}>
-              {s.habitExcuseHadith}
-            </Text>
+            {reason === "illness" || reason === "travel" ? (
+              <Text dir={dir} variant="caption" style={{ lineHeight: 18 }}>
+                {s.habitExcuseHadith}
+              </Text>
+            ) : null}
 
             {marked.length > 0 ? (
               <View style={{ gap: 6 }}>

@@ -933,7 +933,11 @@ describe("HabitBreakSheet, WirdExtras, and WirdSettingsSection", () => {
     expect(v1.queryByText(s["home.offapp"])).toBeNull();
     fireEvent.press(v1.getByText(s.habitExcuseMenstruation));
     expect(v1.getByText(s.habitMenstruationNote)).toBeTruthy();
+    expect(v1.queryByText(s.habitExcuseHadith)).toBeNull();
+    fireEvent.press(v1.getByText(s.habitExcuseOther));
+    expect(v1.queryByText(s.habitExcuseHadith)).toBeNull();
     fireEvent.press(v1.getByText(s.habitExcuseTravel));
+    expect(v1.getByText(s.habitExcuseHadith)).toBeTruthy();
     fireEvent.changeText(v1.getByLabelText(s.habitExcuseDays), "2");
     fireEvent.press(v1.getByText(s.habitExcuseSave));
     await waitFor(() => expect(v1.getByText(s.habitBreakSaved)).toBeTruthy());

@@ -13,7 +13,10 @@ export function parseQiraatText(raw: string): QiraatBlock[] {
   const blocks: QiraatBlock[] = [];
   for (let i = 1; i < parts.length; i += 2) {
     const body = (parts[i + 1] ?? "").trim();
-    if (body) blocks.push({ heading: blocks.length === 0 ? heading : null, body: formatQiraatBody(body) });
+    if (!body) continue;
+    // A qualified reading must retain the source's classification in both the tab and the deck.
+    const prefix = parts[i].includes("شاذا") ? parts[i] + " " : "";
+    blocks.push({ heading: blocks.length === 0 ? heading : null, body: prefix + formatQiraatBody(body) });
   }
   return blocks;
 }
