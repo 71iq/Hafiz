@@ -8,6 +8,18 @@ type ReleaseNotes = Readonly<{ en: readonly string[]; ar: readonly string[] }>;
 export const MAX_RELEASE_NOTE_BULLETS = 3;
 
 export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
+  "1.0.29": {
+    en: [
+      "Bookmarks show the beginning of the verse, and copying selected words on the web follows the page glyphs.",
+      "Word details match tajweed notes to the selected word. The reader and study cards keep reading qualifications from the source.",
+      "If a translation is damaged or belongs to another language, Hafiz marks it unavailable.",
+    ],
+    ar: [
+      "تُظهر العلامات بداية الآية، ويطابق النسخ على الويب الكلمات المحددة في صفحة المصحف.",
+      "تظهر أحكام التجويد للكلمة المختارة، وتبقى أوصاف القراءات الواردة في المصدر ظاهرة في المصحف وبطاقات الدراسة.",
+      "إذا كان نص الترجمة تالفًا أو بلغة أخرى، يبيّن حافظ أن الترجمة غير متاحة.",
+    ],
+  },
   "1.0.26": {
     en: [
       "Hafiz starts faster and uses less memory across reading, flashcards, search, and long study sessions.",
