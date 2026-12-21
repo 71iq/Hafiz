@@ -7,7 +7,9 @@ import { WordToken } from "@/components/mushaf/WordToken";
 import { IrabTab } from "@/components/mushaf/word-tabs/IrabTab";
 import { OccurrencesTab } from "@/components/mushaf/word-tabs/OccurrencesTab";
 import { TasreefTab } from "@/components/mushaf/word-tabs/TasreefTab";
+import { fetchAyahOpenings, fetchUthmaniWordsForSelection } from "@/lib/selection/queries";
 import { strings } from "@/lib/i18n/strings";
+import { mapTajweedToWord } from "@/lib/word/tajweed-labels";
 import { fetchReaderWordPositions, fetchTableWordPos } from "@/lib/word/queries";
 import { openOutboxDatabase, type OutboxDatabase } from "@/tests/jest/outbox-sqlite";
 import { makeSettings, type MockSettings } from "@/tests/jest/settings";
@@ -78,12 +80,60 @@ describe("Reader glyph to word-table position mapping (SPEC 3.10)", () => {
   beforeAll(async () => {
     store = await openOutboxDatabase();
     store.sql.exec(`ATTACH DATABASE '${path.resolve(__dirname, "../../assets/data/quran.db")}' AS bundled`);
+    store.sql.exec("INSERT INTO main.surahs SELECT * FROM bundled.surahs");
     store.sql.exec("DELETE FROM main.quran_text");
     store.sql.exec("INSERT INTO main.quran_text SELECT * FROM bundled.quran_text");
   });
 
   afterAll(async () => {
     await store.close();
+  });
+
+  it("uses actual opening words after the legacy basmala migration", async () => {
+    const rows = store.sql.prepare("SELECT surah, ayah, text_uthmani FROM quran_text WHERE ayah=1").all() as {
+      surah: number;
+      ayah: number;
+      text_uthmani: string;
+    }[];
+    const openings = await fetchAyahOpenings(store.db, rows);
+    for (const row of rows) {
+      const words = row.text_uthmani.split(" ");
+      expect(openings.get(row.surah + ":1")).toBe(words.slice(0, 6).join(" ") + (words.length > 6 ? " …" : ""));
+    }
+    expect(await actualWordQueries.fetchWordText(store.db, 67, 1, 1)).toBe("تَبَٰرَكَ");
+  });
+
+  it.each([
+    [67, 1, [1, 2], 0, 2],
+    [2, 26, [1, 2, 3], 0, 2],
+    [36, 52, [7, 8], 5, 7],
+    [2, 181, [3], 2, 4],
+    [8, 6, [4, 5], 3, 5],
+  ] as const)(
+    "copies selected page glyphs as the corresponding Unicode words in %i:%i",
+    async (surah, ayah, positions, start, end) => {
+      const row = store.sql.prepare("SELECT text_uthmani FROM quran_text WHERE surah=? AND ayah=?").get(surah, ayah)!;
+      const selected = await fetchUthmaniWordsForSelection(
+        store.db,
+        positions.map((wordPos) => ({ surah, ayah, wordPos })),
+      );
+      expect(selected?.text.split(" ").slice(0, -1)).toEqual(String(row.text_uthmani).split(" ").slice(start, end));
+    },
+  );
+
+  it.each([
+    [2, 1, 1, "madd_6"],
+    [4, 1, 2, "lam_shamsiyyah"],
+    [95, 1, 1, "hamzat_wasl"],
+    [97, 1, 1, "ghunnah"],
+    [2, 34, 13, "hamzat_wasl"],
+  ] as const)("places source tajweed annotations on the reader word at %i:%i:%i", async (surah, ayah, pos, rule) => {
+    const text = await actualWordQueries.fetchTextUthmani(store.db, surah, ayah);
+    const rows = await store.db.getAllAsync<import("@/lib/word/queries").TajweedRow>(
+      "SELECT * FROM bundled.tajweed_rules WHERE surah=? AND ayah=?",
+      [surah, ayah],
+    );
+    expect(mapTajweedToWord(text!, rows, pos, surah, ayah).map((r) => r.rule)).toContain(rule);
   });
 
   it("maps ordinary, hizb-mark, pause-mark, missing, and merged word positions", async () => {

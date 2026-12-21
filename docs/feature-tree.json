@@ -379,7 +379,7 @@
             },
             {
               "id": "shared.worddetail.tajweed",
-              "title": "Tajweed tab",
+              "title": "Tajweed tab matches selected words to the annotation source edition",
               "kind": "widget",
               "cases": ["WORD-08"],
               "uses": [],
@@ -934,7 +934,7 @@
         },
         {
           "id": "reader.selection",
-          "title": "Web text selection: copy and highlight",
+          "title": "Web selection copies Unicode words for the selected page glyphs and supports highlighting",
           "kind": "widget",
           "cases": ["SELECT-01", "SELECT-02"],
           "uses": [],
@@ -943,7 +943,7 @@
         },
         {
           "id": "reader.bookmarks",
-          "title": "Bookmarks sheet: order, search over ten, named removal",
+          "title": "Bookmarks show actual verse openings, ordered entries, search over ten and named removal",
           "kind": "widget",
           "cases": ["SAVED-01"],
           "uses": ["shared.overlay", "reader.arrival"],

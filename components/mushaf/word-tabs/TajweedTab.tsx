@@ -42,7 +42,7 @@ export function TajweedTab({ surah, ayah, wordPos }: Props) {
         fetchTextUthmani(db, surah, ayah),
       ]);
       if (!textUthmani || annotations.length === 0) return [];
-      const wordRules = mapTajweedToWord(textUthmani, annotations, wordPos);
+      const wordRules = mapTajweedToWord(textUthmani, annotations, wordPos, surah, ayah);
       const uniqueKeys = [...new Set(wordRules.map((rule) => rule.rule))];
       if (isArabicMode) {
         const fetched = await Promise.all(uniqueKeys.map((k) => fetchTajweedRuleAr(db, k)));

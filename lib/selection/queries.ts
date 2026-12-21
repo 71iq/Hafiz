@@ -2,6 +2,7 @@ import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import type { BookmarkEntry, HighlightEntry } from "./types";
 import { enqueueSync, enqueueSyncBatch } from "@/lib/database/sync-queue";
 import { bookmarkToSyncPayload, enqueueQfSync, type LocalBookmarkRow } from "@/lib/quran-foundation/qf-queue-bridge";
+import { ayahGlyphs } from "@/lib/mushaf/glyph-words";
 import { formatQuranCopy, withAyahNumber, type CopyLanguage, type QuranCopyRange } from "./format";
 
 type HighlightRow = {
@@ -306,7 +307,10 @@ export async function fetchUthmaniWordsForSelection(
   const selectedAyahs: { surah: number; ayah: number; surahNameArabic: string; surahNameEnglish: string }[] = [];
 
   const ayahGroups = Array.from(grouped.values());
-  const rowByAyah = new Map<string, { text_uthmani: string; name_arabic: string; name_english: string | null }>();
+  const rowByAyah = new Map<
+    string,
+    { text_uthmani: string; text_qcf2: string; name_arabic: string; name_english: string | null }
+  >();
   if (ayahGroups.length > 0) {
     const BATCH = 200;
     for (let i = 0; i < ayahGroups.length; i += BATCH) {
@@ -318,10 +322,11 @@ export async function fetchUthmaniWordsForSelection(
         surah: number;
         ayah: number;
         text_uthmani: string;
+        text_qcf2: string;
         name_arabic: string;
         name_english: string | null;
       }>(
-        `SELECT qt.surah, qt.ayah, qt.text_uthmani, s.name_arabic, s.name_english
+        `SELECT qt.surah, qt.ayah, qt.text_uthmani, qt.text_qcf2, s.name_arabic, s.name_english
          FROM quran_text qt
          JOIN surahs s ON s.number = qt.surah
          WHERE ${clauses}`,
@@ -336,15 +341,26 @@ export async function fetchUthmaniWordsForSelection(
     const row = rowByAyah.get(`${first.surah}:${first.ayah}`);
     if (!row) continue;
 
-    const words = selectableUthmaniWords(row.text_uthmani, first.surah, first.ayah);
-    const wordRefs = ayahRefs.filter((ref) => !ref.isMarker);
-    const markerOnly = wordRefs.length === 0 && ayahRefs.some((ref) => ref.isMarker);
+    // Reader positions count page glyphs. A mark can share a word, and one glyph
+    // can draw two words. Only Unicode words, in source order, reach the clipboard.
+    const words = row.text_uthmani.trim().split(/\s+/).filter(Boolean);
+    const layout = ayahGlyphs(first.surah, first.ayah, row.text_qcf2, words.length);
+    const positions = new Set(ayahRefs.filter((r) => !r.isMarker && r.wordPos > 0).map((r) => r.wordPos - 1));
+    const markerOnly = positions.size === 0 && ayahRefs.some((r) => r.isMarker);
     const selectedWords = markerOnly
       ? words
-      : wordRefs.map((ref) => ref.literalText ?? words[ref.wordPos - 1]).filter((word): word is string => !!word);
-
-    if (selectedWords.length === 0) continue;
-    textParts.push(withAyahNumber(selectedWords.join(" "), first.ayah));
+      : words.filter((_, i) => {
+          const range = layout?.unicodeWords[i];
+          if (!range) return positions.has(i);
+          for (let glyph = range.from; glyph <= range.to; glyph++) {
+            if (positions.has(glyph)) return true;
+          }
+          return false;
+        });
+    const heading = ayahRefs.find((r) => r.wordPos === -1)?.literalText;
+    if (selectedWords.length === 0 && !heading) continue;
+    const verse = withAyahNumber(selectedWords.join(" "), first.ayah);
+    textParts.push([heading, verse].filter(Boolean).join("\n"));
     selectedAyahs.push({
       surah: first.surah,
       ayah: first.ayah,
@@ -417,20 +433,12 @@ export async function fetchAyahOpenings(
       chunk,
     );
     for (const row of rows) {
-      const words = selectableUthmaniWords(row.text_uthmani ?? "", row.surah, row.ayah);
+      const words = row.text_uthmani.trim().split(/\s+/).filter(Boolean);
       const opening = words.slice(0, wordCount).join(" ");
       openings.set(`${row.surah}:${row.ayah}`, words.length > wordCount ? `${opening} …` : opening);
     }
   }
   return openings;
-}
-
-function selectableUthmaniWords(text: string, surah: number, ayah: number): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (ayah === 1 && surah !== 1 && surah !== 9 && words.length > 4) {
-    return words.slice(4);
-  }
-  return words;
 }
 
 function compareSelectionRefs(a: QuranSelectionWordRef, b: QuranSelectionWordRef): number {

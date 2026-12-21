@@ -1,7 +1,13 @@
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import type { WordRef } from "./context";
 import { enqueueSync } from "@/lib/database/sync-queue";
-import { ayahGlyphs, mushafWordOfGlyph, unicodeWordOfGlyph, uthmaniWordCount } from "@/lib/mushaf/glyph-words";
+import {
+  ayahGlyphs,
+  mushafWordTexts,
+  mushafWordOfGlyph,
+  unicodeWordOfGlyph,
+  uthmaniWordCount,
+} from "@/lib/mushaf/glyph-words";
 
 export type WordTranslationRow = {
   word_arabic: string | null;
@@ -103,17 +109,12 @@ export async function fetchWordText(
   );
   if (translationRow?.word_arabic?.trim()) return translationRow.word_arabic;
 
-  const ayahRow = await db.getFirstAsync<{ text_uthmani: string | null }>(
-    "SELECT text_uthmani FROM quran_text WHERE surah = ? AND ayah = ?",
+  const ayahRow = await db.getFirstAsync<{ text_uthmani: string; text_qcf2: string }>(
+    "SELECT text_uthmani, text_qcf2 FROM quran_text WHERE surah = ? AND ayah = ?",
     [surah, ayah],
   );
   if (!ayahRow?.text_uthmani) return null;
-  const words = ayahRow.text_uthmani.trim().split(/\s+/);
-  // quran_text includes the opening basmallah prefix, but QCF2 wordPos does not.
-  if (ayah === 1 && surah !== 1 && surah !== 9 && words.length > 4) {
-    return words.slice(4)[wordPos - 1] ?? null;
-  }
-  return words[wordPos - 1] ?? null;
+  return mushafWordTexts(surah, ayah, ayahRow.text_uthmani, ayahRow.text_qcf2 ?? "")[wordPos - 1] ?? null;
 }
 
 /** A word the reader names by glyph, in the two numberings the word sheet's tabs read. */
