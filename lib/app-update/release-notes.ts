@@ -8,6 +8,16 @@ type ReleaseNotes = Readonly<{ en: readonly string[]; ar: readonly string[] }>;
 export const MAX_RELEASE_NOTE_BULLETS = 3;
 
 export const BUNDLED_RELEASE_NOTES: Readonly<Record<string, ReleaseNotes>> = {
+  "1.0.30": {
+    en: [
+      "Word details and saved cards use the selected Quran word even when a grammar source splits or joins words.",
+      "Corrected Arabic meaning lookups preserve your personal meanings and review history.",
+    ],
+    ar: [
+      "تعرض تفاصيل الكلمة والبطاقات المحفوظة الكلمة المختارة من المصحف حتى عند فصل الكلمات أو وصلها في مصدر الإعراب.",
+      "صُحّح ربط المعاني العربية بالكلمات مع الحفاظ على معانيك الخاصة وسجل المراجعة.",
+    ],
+  },
   "1.0.29": {
     en: [
       "Bookmarks show the beginning of the verse, and copying selected words on the web follows the page glyphs.",
