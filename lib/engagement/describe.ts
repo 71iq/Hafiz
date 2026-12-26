@@ -233,7 +233,11 @@ export function describe(input: DescribeInput): EngagementView {
   const weekFirst = startOfWeek(today, prefs.weekStart);
   const evening = facts.dayOpen ? input.evening : null;
   return {
-    dayState: dayState(headline, { planLeft: input.planLeft, hasPlan: input.hasPlan }),
+    // Recovery still runs while hidden. Once today counts, show any work left as on any other day.
+    dayState: dayState(
+      !prefs.showStreak && headline.kind === "earn_back" && doneToday ? { kind: "done_today" } : headline,
+      { planLeft: input.planLeft, hasPlan: input.hasPlan },
+    ),
     facts,
     flags: {
       madeUpToday: yesterdayStatus === "made_up",

@@ -475,7 +475,10 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     // Shortfall without heldBack offers All decks, which loads stats on demand
     jest.mocked(getDeckTodayStats).mockClear();
     jest.mocked(loadStudyState).mockResolvedValue(makeState({ kind: "home", reason: "done" }, queueOf([])));
+    mockHabit = { ...mockHabit, settings: { ...mockHabit.settings, showStreak: false } };
     const v6 = await home({ openDecks: false });
+    expect(v6.getByText(interpolate(s.studyShortfallPlain, { cards: language === "ar" ? "٥ بطاقات" : "5 cards" }))).toBeTruthy();
+    expect(v6.queryByText(/streak|سلسل/)).toBeNull();
     expect(v6.queryByText(s.studyMore)).toBeNull();
     expect(getDeckTodayStats).not.toHaveBeenCalled();
     fireEvent.press(v6.getAllByText(s.studyAllDecks)[0]);

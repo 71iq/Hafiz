@@ -318,7 +318,10 @@ function predicateValues(pred: string): { name: TemplateVar; values: number[] } 
 }
 
 /** Bank keys a second family shares (8.2.4: notifTEveP1 and notifTEveP2c exist once in lib/i18n). */
-const SHARED_FAMILIES: Readonly<Record<string, readonly Readonly<{ family: TemplateFamily; fallback: boolean }>[]>> = {
+type SharedFamily = Readonly<{ family: TemplateFamily; fallback: boolean; without?: TemplateVar }>;
+const SHARED_FAMILIES: Readonly<Record<string, readonly SharedFamily[]>> = {
+  // The ordinary step remains eligible on a short return with the streak hidden.
+  notifTWirdP1: [{ family: "comebackShort", fallback: true, without: "streakShown" }],
   notifTEveP1: [
     { family: "firstWeekEvening", fallback: true },
     { family: "calm", fallback: true },
@@ -428,8 +431,9 @@ function templateFromMeta(key: string, meta: CopyMeta): NotificationTemplate | n
 }
 
 function sharedTemplates(key: string, template: NotificationTemplate): NotificationTemplate[] {
-  return (SHARED_FAMILIES[key] ?? []).map(({ family, fallback }) => ({
+  return (SHARED_FAMILIES[key] ?? []).map(({ family, fallback, without }) => ({
     ...template,
+    without: without ? [...template.without, without] : template.without,
     id: `${key}@${family}`,
     type: FAMILY_TYPE[family],
     family,

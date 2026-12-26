@@ -994,7 +994,9 @@ export default function HomeScreen() {
               // Nothing left and the minimum not met: name the shortfall and offer a way to meet it.
               <View className={`gap-2 ${headerStacked ? "" : isRTL ? "items-start" : "items-end"}`} style={{ flexShrink: 1 }}>
                 <Text className="text-warm-600 dark:text-neutral-400" style={manropeStyle(12, "semibold", { dir: isRTL })}>
-                  {interpolate(s.studyShortfall, { cards: formatCards(shortfallCards(queue, habit.minimumProgressToday), uiLanguage) })}
+                  {interpolate(habit.settings.showStreak === false ? s.studyShortfallPlain : s.studyShortfall, {
+                    cards: formatCards(shortfallCards(queue, habit.minimumProgressToday), uiLanguage),
+                  })}
                 </Text>
                 <HeaderAction
                   label={heldBack > 0 ? s.studyMore : s.studyAllDecks}

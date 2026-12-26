@@ -460,7 +460,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
         break;
       }
       if (!showStreak) {
-        message = doneToday ? must("home.done", {}, "home.done") : plainStep();
+        message = plainStep();
         break;
       }
       // 8.2.9: the way back names only a path the window still allows.
