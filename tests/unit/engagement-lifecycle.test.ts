@@ -39,7 +39,7 @@ import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { strings } from "@/lib/i18n/strings";
 import { serializeWidgetTimeline } from "@/lib/widget/schema";
 import { selectWidgetEntry } from "@/lib/widget/timeline";
-import { WIDGET_MAX_DAY_ENTRIES, WIDGET_POSES, WIDGET_SCENES } from "@/lib/widget/types";
+import { WIDGET_MAX_DAY_ENTRIES, WIDGET_POSES, WIDGET_SCENES, type WidgetEntry } from "@/lib/widget/types";
 import { elsewhereBackShows, welcomeBackFacts, welcomeBackModel, welcomeBackPlacement, type WelcomeBackModel } from "@/lib/engagement/welcome-back";
 import { homeZaytHolder, widgetZaytMood } from "@/lib/zayt/presentation";
 import { homeNextChange } from "@/lib/engagement/home-load";
@@ -135,8 +135,14 @@ const RULES: readonly Rule[] = [
   })),
   {
     id: "5.3.distress-pose.widget", wp: "WP-04",
-    spec: "1.1, 5.3: worried, anxious, panicked, impatient, fretful, nervous, frantic and lonely faces are retired",
-    check: (c) => c.widgetToday.en.filter((e) => poseFamily(e.pose) === "distress")
+    spec: "Only the three approved deadline faces may show, with a visible streak that would break or go on hold",
+    check: (c) => c.widgetToday.en.filter((e) => {
+      const family = poseFamily(e.pose);
+      if (family !== "deadline") return family === "distress";
+      const at = new Date(Math.max(e.startsAt, c.now.getTime()));
+      const { afterDeadline } = c.oracle.specStakeAt(at);
+      return !c.fixture.showStreak || (afterDeadline !== "restart" && afterDeadline !== "hold");
+    })
       .map((e) => `widget ${hhmmOf(c.clock, new Date(Math.max(e.startsAt, c.now.getTime())))} pose ${e.pose}`),
   },
   {
@@ -161,6 +167,10 @@ const RULES: readonly Rule[] = [
         const at = new Date(ms);
         if (ms >= c.oracle.Rday.getTime() || c.oracle.stakeAt(at).target !== "today") return [];
         const fam = poseFamily(c.widgetAt("en", at)?.pose ?? null);
+        if (fam === "deadline") {
+          const entry = c.widgetAt("en", at)!;
+          return (widgetTone(entry) === "eager") === stakeKind ? [] : ["widget deadline tone differs from evening"];
+        }
         return (stakeKind ? fam === "eager" : fam === "warm" || fam === "calm") ? [] : [`widget ${hhmmOf(c.clock, at)} mood ${fam} on a ${c.oracle.eveningKind} evening`];
       });
     },
@@ -407,6 +417,13 @@ const byId = (id: string): Fixture => {
   if (!found) throw new Error(`no fixture ${id}`);
   return found;
 };
+// A widget-specific expression can differ from the shared reminder tone. The original
+// tone must still agree with Home and notifications for the same level.
+function widgetTone(e: WidgetEntry) {
+  if (poseFamily(e.pose) === "deadline") return e.level === "eager" || e.level === "last" ? "eager" : "warm";
+  return e.pose ? widgetZaytMood(e.pose) : null;
+}
+
 const familyOf = (templateId: string) => templateById(templateId)?.family;
 
 function compareWithLedger(ruleId: string, failures: Map<string, string[]>): void {
@@ -835,7 +852,7 @@ describe("WP-09 planner honesty & full planner", () => {
         const entry = c.widgetAt("en", slot.at);
         if (!entry?.pose) continue;
         checked += 1;
-        if ((slot.largeIcon === "zayt_n_eager" || slot.largeIcon === "zayt_n_ready") !== (widgetZaytMood(entry.pose) === "eager")) {
+        if ((slot.largeIcon === "zayt_n_eager" || slot.largeIcon === "zayt_n_ready") !== (widgetTone(entry) === "eager")) {
           problems.push(`${fixture.id} ${hhmmOf(c.clock, slot.at)} ${slot.type}: icon ${slot.largeIcon}, widget ${entry.pose}`);
         }
       }
@@ -931,7 +948,8 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
         const at = new Date(Math.max(e.startsAt, c.now.getTime()));
         if (!e.pose || at.getTime() >= c.endOfToday.getTime()) continue;
         const zayt = c.home(at).card.en.model.zayt;
-        if (zayt && zayt.mood !== widgetZaytMood(e.pose)) moodProblems.push(`${fixture.id} ${hhmmOf(c.clock, at)}: Home ${zayt.pose} (${zayt.mood}), widget ${e.pose}`);
+        const mood = widgetTone(e);
+        if (zayt && zayt.mood !== mood) moodProblems.push(`${fixture.id} ${hhmmOf(c.clock, at)}: Home ${zayt.pose} (${zayt.mood}), widget ${e.pose}`);
       }
     }
     expect(moodProblems).toEqual([]);
@@ -940,7 +958,8 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
       const c = caseOf(byId(id));
       const at = c.oracle.V!.getTime() >= c.now.getTime() ? c.oracle.V! : c.now;
       for (const l of LANGUAGES) expect([id, c.home(at).card[l].model.zayt?.mood]).toEqual([id, mood]);
-      expect([id, widgetZaytMood(c.widgetAt("en", at)!.pose!)]).toEqual([id, mood]);
+      const widget = c.widgetAt("en", at)!;
+      expect([id, widgetTone(widget)]).toEqual([id, mood]);
     }
 
     let milestoneChecked = 0;
@@ -1074,7 +1093,11 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
 
     const poses: readonly string[] = WIDGET_POSES;
     const scenes: readonly string[] = WIDGET_SCENES;
-    for (const face of ["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic", "impatient"]) {
+    for (const face of ["worried", "anxious", "panicked"] as const) {
+      expect(poses).toContain(face);
+      expect(poseFamily(face)).toBe("deadline");
+    }
+    for (const face of ["relieved", "lonely", "fretful", "nervous", "frantic", "impatient"]) {
       expect([face, poses.includes(face), poses.includes(`${face}_halo`)]).toEqual([face, false, false]);
     }
     expect(scenes).not.toContain("dawn_red");

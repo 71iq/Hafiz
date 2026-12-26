@@ -257,6 +257,24 @@ export function widgetLevel(state: WidgetState, deadline: RealDeadline, capStead
   }
 }
 
+/**
+ * The original 4/2/1 hour faces follow the real bedtime or make-up cutoff for every profile.
+ * A grace day protects the streak. Keep the ordinary pose then and on days already set aside.
+ * Keep reminder wording, the child's reminder limits and the lamp independent of the face.
+ */
+function deadlinePose(moment: WidgetMoment, at: Date): WidgetPose | null {
+  const { facts, times, projection } = moment;
+  const { headline, restToday, streak } = projection.snapshot;
+  if (facts.afterDeadline !== "hold" && facts.afterDeadline !== "restart") return null;
+  if (restToday || streak.todayStatus !== null) return null;
+  if (headline.kind !== "at_risk" && headline.kind !== "make_up_open") return null;
+  const cutoff = headline.kind === "make_up_open" ? times.cutoffToday : times.sleepDayAt;
+  const left = cutoff.getTime() - at.getTime();
+  if (left <= 0 || left > 4 * HOUR) return null;
+  if (left <= HOUR) return "panicked";
+  return left <= 2 * HOUR ? "anxious" : "worried";
+}
+
 /** Dark from V (or R_day − 2 h when V is dropped): the done and night skies start here. */
 function darkAt(times: EngagementTimes): number {
   return (times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * HOUR)).getTime();
@@ -271,7 +289,7 @@ function calmSky(at: Date, clock: DayClock, times: EngagementTimes): WidgetScene
 
 /**
  * Engagement 4.3 and 4.4: the sky and Zayt's set for a state and level. Every set comes from 4.4;
- * no face is sad, worried or tired (P-03).
+ * a real streak deadline can override the face without changing the line or lamp.
  */
 function widgetArt(
   state: WidgetState,
@@ -755,7 +773,9 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const { language, showNumbers, clock } = input;
   const showStreak = input.showStreak !== false;
   const calm = input.calmEveningsOn?.(moment.facts.today) ?? input.calmEvenings === true;
-  const capSteady = moment.facts.child || input.showDeadline === false || calm || !showStreak;
+  const quiet = input.showDeadline === false || calm || !showStreak;
+  const capSteady = moment.facts.child || quiet;
+  const expression = input.showZayt && !quiet ? deadlinePose(moment, at) : null;
   const s = strings[language];
   const { projection, facts, times, deadline } = moment;
   const { snapshot } = projection;
@@ -1028,7 +1048,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       state,
       level: entryLevel,
       scene,
-      pose: input.showZayt ? widgetPose(monthMetToday ? "milestone" : poseSet, date, scene) : null,
+      pose: input.showZayt ? (expression ?? widgetPose(monthMetToday ? "milestone" : poseSet, date, scene)) : null,
       flame,
       tier: Math.min(WIDGET_MAX_TIER, facts.lifetimeTier),
       count,

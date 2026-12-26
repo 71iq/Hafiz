@@ -30,7 +30,11 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   GLOW(R.drawable.hafiz_zayt_glow, R.id.zayt_layer_glow),
   BOUNCE_UP(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up),
   LEAN_IN_STILL(R.drawable.hafiz_zayt_lean_in, R.id.zayt_layer_lean_in_still),
-  BOUNCE_UP_STILL(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up_still);
+  BOUNCE_UP_STILL(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up_still),
+  // The studio's first loop frame doubles as the reduced-motion still.
+  WORRIED(R.drawable.hafiz_widget_zayt_worried_loop_00, R.id.zayt_layer_worried),
+  ANXIOUS(R.drawable.hafiz_widget_zayt_anxious_loop_00, R.id.zayt_layer_anxious),
+  PANICKED(R.drawable.hafiz_widget_zayt_panicked_loop_00, R.id.zayt_layer_panicked);
 
   val celebration: WidgetZayt?
     get() = when (this) {
@@ -55,8 +59,8 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
 
   companion object {
     /**
-     * Engagement 4.2 to 4.4: the state picks the set and the level its motion. Every open level maps
-     * to a moving layer except `last`, which is still (P-09). JavaScript names the day's pose inside
+     * Engagement 4.2 to 4.4: the state picks the set and the level its motion. Deadline expressions use the original
+     * studio loops, while the ordinary last-hour poses stay still. JavaScript names the day's pose inside
      * the set, and the pose picks the variant here; a night halo draws the same figure.
      */
     fun forEntry(entry: WidgetEntry): WidgetZayt = when (entry.state) {
@@ -72,6 +76,11 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
 
     private fun openDay(entry: WidgetEntry): WidgetZayt {
       val pose = entry.pose?.removeSuffix("_halo")
+      when (pose) {
+        "worried" -> return WORRIED
+        "anxious" -> return ANXIOUS
+        "panicked" -> return PANICKED
+      }
       return when (entry.level) {
         "last" -> when (pose) {
           "ready" -> READY

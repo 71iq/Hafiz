@@ -24,6 +24,14 @@ class WidgetZaytTest {
     }
   }
 
+  @Test fun allProfilesUseTheSameDeadlineFacesEvenWithCalmReminderWording() {
+    for ((pose, expected) in mapOf("worried" to WidgetZayt.WORRIED, "anxious" to WidgetZayt.ANXIOUS, "panicked" to WidgetZayt.PANICKED)) {
+      assertEquals(expected, art("open_day", "steady", pose))
+      assertEquals(expected, art("make_up", "calm", pose))
+      assertEquals(expected, art("open_evening", "last", pose))
+    }
+  }
+
   @Test fun lastHourHoldsTheSameEagerDrawingWithoutMotion() {
     for (pose in listOf("eager", "lean_in", "bounce_up")) {
       assertEquals(pose, art("open_evening", "eager", pose).still, art("open_evening", "last", pose).still)
