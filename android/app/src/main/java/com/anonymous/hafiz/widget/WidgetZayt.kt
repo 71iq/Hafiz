@@ -28,7 +28,9 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   EAGER_STILL(R.drawable.hafiz_zayt_eager, R.id.zayt_layer_eager_still),
   IDLE_WARM(R.drawable.hafiz_zayt_warm, R.id.zayt_layer_idle_warm),
   GLOW(R.drawable.hafiz_zayt_glow, R.id.zayt_layer_glow),
-  BOUNCE_UP(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up);
+  BOUNCE_UP(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up),
+  LEAN_IN_STILL(R.drawable.hafiz_zayt_lean_in, R.id.zayt_layer_lean_in_still),
+  BOUNCE_UP_STILL(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up_still);
 
   val celebration: WidgetZayt?
     get() = when (this) {
@@ -74,6 +76,8 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
         "last" -> when (pose) {
           "ready" -> READY
           "antsy" -> READY_SET
+          "lean_in" -> LEAN_IN_STILL
+          "bounce_up" -> BOUNCE_UP_STILL
           else -> EAGER_STILL
         }
         "eager" -> when (pose) {

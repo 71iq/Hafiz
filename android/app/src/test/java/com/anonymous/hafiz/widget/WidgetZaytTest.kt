@@ -24,6 +24,12 @@ class WidgetZaytTest {
     }
   }
 
+  @Test fun lastHourHoldsTheSameEagerDrawingWithoutMotion() {
+    for (pose in listOf("eager", "lean_in", "bounce_up")) {
+      assertEquals(pose, art("open_evening", "eager", pose).still, art("open_evening", "last", pose).still)
+    }
+  }
+
   @Test fun distinctPosesReachDistinctStillsAndMotionLayersWithinEachLevel() {
     for ((level, poses) in mapOf(
       "calm" to listOf("rest", "wave", "warm"),

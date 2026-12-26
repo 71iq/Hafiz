@@ -204,7 +204,8 @@ export function widgetPose(set: WidgetPoseSet, date: LocalDate, scene: WidgetSce
   const night = NIGHT_SCENES.has(scene);
   const choose = (name: WidgetPoseSet, previous: WidgetPose | null): WidgetPose => {
     const all: readonly WidgetPose[] = WIDGET_POSE_SETS[name];
-    const lit = night ? all.filter((pose) => HALO[pose] !== undefined) : all;
+    // A night sky must not reroll the preceding daytime pick and displace a still-eligible pose.
+    const lit = night && name === set ? all.filter((pose) => HALO[pose] !== undefined) : all;
     const pool = lit.length > 0 ? lit : all;
     const fresh = pool.filter((pose) => pose !== previous);
     const options = fresh.length > 0 ? fresh : pool;

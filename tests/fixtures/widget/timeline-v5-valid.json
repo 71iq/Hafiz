@@ -1069,7 +1069,7 @@
       "state": "earn_back_open",
       "level": "steady",
       "scene": "night",
-      "pose": "glow_halo",
+      "pose": "open_halo",
       "flame": "unlit",
       "tier": 1,
       "count": null,

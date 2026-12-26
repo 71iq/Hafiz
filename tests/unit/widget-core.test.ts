@@ -366,6 +366,7 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
     for (let offset = 0; offset < 60; offset += 1) {
       const date = addDays(D, offset);
       expect(widgetPose("warm", date, "day")).not.toBe(widgetPose("calm", date, "morning"));
+      expect(widgetPose("warm", date, "night")).toBe(`${widgetPose("warm", date, "day")}_halo`);
       expect(widgetPose("done", date, "radiant_night")).toBe("shimmer_halo");
       expect(["warm_halo", "open_halo", "glow_halo"]).toContain(widgetPose("warm", date, "night"));
     }
@@ -855,7 +856,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     }
     const layerOf = new Map([...zaytKt.matchAll(/^  ([A-Z_]+)\(R\.drawable\.\w+, R\.id\.(\w+)\)/gm)].map((m) => [m[1], m[2]]));
     const lastLayers = [.../"last" -> when \(pose\) \{[\s\S]*?\n        \}/.exec(openDay)![0].matchAll(/-> ([A-Z_]+)/g)].map((m) => m[1]);
-    expect(lastLayers.sort()).toEqual(["EAGER_STILL", "READY", "READY_SET"]);
+    expect(lastLayers.sort()).toEqual(["BOUNCE_UP_STILL", "EAGER_STILL", "LEAN_IN_STILL", "READY", "READY_SET"]);
     for (const name of lastLayers) expect([name, new RegExp(`<ImageView android:id="@\\+id/${layerOf.get(name)!}"`).test(player)]).toEqual([name, true]);
 
     const layerTag = (id: string) => new RegExp(`<(\\w+) android:id="@\\+id/${id}"[^>]*>`).exec(player)![0];
