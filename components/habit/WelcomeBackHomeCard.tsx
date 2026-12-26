@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { X as XIcon } from "lucide-react-native";
 import { Card } from "@/components/ui/Card";
@@ -103,13 +103,19 @@ export function WelcomeBackHomeCard(props: Props) {
   const [answer, setAnswer] = useState<WbAnswer | null>(null);
   const [elsewhereDone, setElsewhereDone] = useState(false);
 
+  const savingWeek = useRef(false);
   const load = useCallback(() => {
     let current = true;
     readWelcomeBackState(db, episode)
       .then((next) => {
         if (current) setState({ episode, ...next });
       })
-      .catch((error: unknown) => console.warn("[Engagement] Welcome back state failed to load:", error));
+      .catch((error: unknown) => {
+        if (!current) return;
+        console.warn("[Engagement] Welcome back state failed to load:", error);
+        // This card replaces Study. Keep the start available without guessing preferences.
+        setState((previous) => previous?.episode === episode ? previous : { episode, answered: true, remindersStopped: false });
+      });
     return () => {
       current = false;
     };
@@ -138,12 +144,25 @@ export function WelcomeBackHomeCard(props: Props) {
   });
   if (!model) return null;
 
+  const start = () => {
+    if (!savingWeek.current) props.onStart();
+  };
   const choose = (kind: WbOptionKind) => {
+    if (savingWeek.current) return;
     if ((kind === "lighter" || kind === "lighterWeek") && props.lighterWeek) {
       // The week is written before the step opens, so the session counts the lighter minimum.
-      chooseLighterWeek(db, props.lighterWeek)
-        .catch((error: unknown) => console.warn("[Engagement] Lighter week failed to save:", error))
-        .finally(props.onStart);
+      savingWeek.current = true;
+      chooseLighterWeek(db, props.lighterWeek).then(
+        () => {
+          savingWeek.current = false;
+          props.onStart();
+        },
+        (error: unknown) => {
+          savingWeek.current = false;
+          console.warn("[Engagement] Lighter week failed to save:", error);
+          props.onToast(s.settingSaveFailed);
+        },
+      );
       return;
     }
     if (kind !== "reminders") {
@@ -245,7 +264,7 @@ export function WelcomeBackHomeCard(props: Props) {
         </View>
       ) : null}
 
-      <Pressable accessibilityRole="link" onPress={props.onStart} className="mt-3 min-h-[44px] justify-center">
+      <Pressable accessibilityRole="link" onPress={start} className="mt-3 min-h-[44px] justify-center">
         <Text dir={dir} style={{ fontFamily: "Manrope_600SemiBold", fontSize: 13 }} className="text-primary-muted dark:text-primary-bright">
           {model.skip}
         </Text>

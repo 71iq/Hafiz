@@ -146,6 +146,22 @@ describe("resolveStudy & loadStudyState (SPEC 3.1)", () => {
     expect(await resolveStudy(store.db, now)).toEqual({ kind: "welcome_back", href: { pathname: "/hifz/review", params: { mode: "welcome_back" } } });
   });
 
+  it("counts the return gap from practice, including grace and excluding days set aside", async () => {
+    await writeHifzPlan(store.db, reviewOnly);
+    insertCard("page:madani15:582", "hifz-pages", 2, iso(86_400_000));
+    const add = store.sql.prepare(
+      `INSERT INTO habit_days (local_date, status, earned_status, minimum_met, full_met, manzil_cycle_completed, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 0, 0, ?, ?)`,
+    );
+    const day = (ago: number, status: "done" | "grace" | "paused") =>
+      add.run(addDays(today, -ago), status, status, Number(status === "done"), iso(ago * 86_400_000), iso(ago * 86_400_000));
+    day(7, "done");
+    day(6, "grace");
+    expect((await resolveStudy(store.db, now)).kind).toBe("welcome_back");
+    day(4, "paused");
+    expect((await resolveStudy(store.db, now)).kind).toBe("review");
+  });
+
   it("skips memorization once all 604 pages are memorized even while daily new lines stay open", async () => {
     await writeHifzPlan(store.db, { ...applyPreset(DEFAULT_HIFZ_PLAN, "part_time_adult"), dailyBudgetMin: 240, cycleDays: 60 });
     const steady = store.sql.prepare(

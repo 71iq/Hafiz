@@ -549,7 +549,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
       const facts = factsAt(date, makeUpAt);
       const deadline = deadlineAt(date, facts, null, makeUpAt);
       const atAnchor = makeUpAt.getTime() === times.anchorAt.getTime();
-      graceMakeUpPlanned = facts.afterDeadline === "grace";
+      graceMakeUpPlanned = streakShown && facts.afterDeadline === "grace";
       add({
         type: "makeup_window",
         at: makeUpAt,
@@ -558,7 +558,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
           days: streakDays(makeUp.streak.length),
           cutoff: times.prayerTimesSet ? "dhuhr" : "12:30",
           // 8.2.6: a held grace day covers yesterday if it is not made up, so the grace lines apply.
-          graceCovers: facts.afterDeadline === "grace" ? 1 : undefined,
+          graceCovers: graceMakeUpPlanned ? 1 : undefined,
           // P-04: the streak ending is named only from C − 90 min, and the grace stake only in make-up.
           lossWords: deadline.lossWords ? 1 : undefined,
           graceStakeWords: deadline.graceStakeWords ? 1 : undefined,
@@ -573,7 +573,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         morning: true,
       });
     } else if (planWird && !isCoveredToday(morning.snapshot)) {
-      if (headline.kind === "earn_back") {
+      if (streakShown && headline.kind === "earn_back") {
         // Window day 1 gets its one note below; days 2 and 3 the earn-back day lines.
         if (headline.earnBack.windowStart !== date && prefs.types.wird_reminder) {
           // 3.2: window days 2 and 3 get the earn-back day lines in the morning slot.
@@ -610,7 +610,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         } else if (prefs.types.wird_reminder && startDayKept(dayNumber)) {
           morningCandidate({ type: "wird_reminder", family: "start", vars: wirdVars, backoff: true });
         }
-      } else if (headline.kind === "at_risk" || headline.kind === "make_up_open") {
+      } else if (headline.kind === "at_risk" || headline.kind === "make_up_open" || headline.kind === "earn_back") {
         if (prefs.types.wird_reminder) {
           const morningLine = morningLineOf(lifecycle, morningFacts);
           const vars: TemplateVars = { ...wirdVars, ...morningLine.vars };
@@ -684,7 +684,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     const graceShown = shownOnDate
       ? shownOnDate.some((item) => item.type === "makeup_window" && saidGraceCovers(item))
       : false;
-    if (planWird && prefs.types.grace_used && !graceShown) {
+    if (planWird && streakShown && prefs.types.grace_used && !graceShown) {
       const graced = project(date, graceAt).snapshot;
       const graceDay = addDays(date, -1);
       const atAnchor = graceAt.getTime() === times.anchorAt.getTime();
@@ -721,6 +721,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
     // it: one note on window day 1. Other mornings cannot open one, so they are not projected again.
     if (
       planWird &&
+      streakShown &&
       (headline.kind === "earn_back" || (makeUp.headline.kind === "make_up_open" && makeUp.graceHeld === 0))
     ) {
       earnBackOpenCandidate();

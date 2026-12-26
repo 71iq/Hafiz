@@ -239,6 +239,14 @@ describe("session-end model: moments, celebrations, one-mention and D-55 offers"
     expect([1, 2, 3, 4, 5, 6, 7].map((n) => model(seRun(SE_TODAY, n)).card?.title.key)).toEqual([
       "se.first1", "se.first2", "se.first3", "se.first4", "se.first5", "se.first6", "se.first7",
     ]);
+    const hidden = { showStreak: false };
+    const firstHidden = model(seRun(SE_TODAY, 1), {}, {}, hidden);
+    expect(firstHidden.card?.title.text).not.toMatch(/streak/i);
+    expect(lineKeys(firstHidden)).not.toContain("se.first1.rules");
+    const restored = model(steady(20), {}, { event: { kind: "earned_back", length: 20, restoredDays: 1 } }, hidden);
+    expect(restored.card?.title.text).not.toMatch(/streak/i);
+    expect(restored.moment).not.toBe("earnBack");
+
     const day1 = model(seRun(SE_TODAY, 1));
     expect(lineKeys(day1)).toContain("se.first1.rules");
     expect(day1.zayt).toMatchObject({ clip: "A20", animation: "A20", firstWeekDay: 1, speech: { key: "se.z.first1" } });

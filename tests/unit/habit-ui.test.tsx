@@ -15,6 +15,7 @@ import type { AppDatabase } from "@/lib/database/types";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { formatClockTime } from "@/lib/engagement/home-card";
 import { buildHomeCard, type HomeCardBuild, type HomeCardContext } from "@/lib/engagement/home-load";
+import * as returnActions from "@/lib/engagement/return";
 import { logEngagement, readEngagementLog } from "@/lib/engagement/log";
 import { fullWeekKey, GRACE_MOMENT_KEY } from "@/lib/engagement/missed-moments";
 import { monthGoalForSettings } from "@/lib/engagement/month";
@@ -1328,6 +1329,24 @@ describe("welcome back model and WelcomeBackHomeCard (WP-05, LR-6)", () => {
 
     try {
       const week = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(TODAY, 6), previous: { pages: 1, minutes: 5 } };
+      const read = jest.spyOn(returnActions, "readWelcomeBackState").mockRejectedValueOnce(new Error("read"));
+      const failed = renderWelcome();
+      fireEvent.press(await failed.view.findByText("Start with 5 minutes"));
+      expect(failed.onStart).toHaveBeenCalledTimes(1);
+      expect(failed.view.queryByText(s["wb.ask"])).toBeNull();
+      failed.view.unmount();
+      read.mockRestore();
+
+      const save = jest.spyOn(returnActions, "chooseLighterWeek").mockRejectedValueOnce(new Error("write"));
+      const retry = renderWelcome({ gap: 20, lighter: "offer", lighterWeek: week });
+      fireEvent.press(await retry.view.findByText(/Lighter start/));
+      await waitFor(() => expect(retry.onToast).toHaveBeenCalledWith(s.settingSaveFailed));
+      expect(retry.onStart).not.toHaveBeenCalled();
+      fireEvent.press(retry.view.getByText(/Lighter start/));
+      await waitFor(() => expect(retry.onStart).toHaveBeenCalledTimes(1));
+      retry.view.unmount();
+      save.mockRestore();
+
       const lw = renderWelcome({ gap: 20, lighter: "offer", lighterWeek: week });
       fireEvent.press(await lw.view.findByText("Lighter start: a day counts with 3 minutes, for 7 days"));
       await waitFor(() => expect(lw.onStart).toHaveBeenCalledTimes(1));

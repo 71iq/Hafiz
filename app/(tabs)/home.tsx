@@ -670,7 +670,6 @@ export default function HomeScreen() {
   // MST-01: with page or half-page review, Home counts memorized pages instead of ayah cards.
   const pageMode = !!wird && wird.plan.unit !== "ayah";
   const step = study?.step ?? null;
-  const lastWirdDay = habit ? habit.days.filter((day) => day.localDate <= habit.today).at(-1)?.localDate ?? null : null;
   // Engagement 7.4, LR-8 fallback: one welcome back for every plan on a fresh start after 7 or more
   // days. For a page plan with pages due its start opens the welcome-back review (study.step).
   const rest = habit?.settings.restWeekdays ?? null;
@@ -689,6 +688,7 @@ export default function HomeScreen() {
   // last wird day, so the wave plays once per episode, on this device, across launches.
   const practiceSettingsLocked = Platform.OS !== "web" && habit?.settings.settingsLocked === true;
   const showZayt = habit?.settings.showZayt === true;
+  const lastWirdDay = returnFacts?.lastWirdDay;
   const returnZaytEventId = welcomeBack !== null && zaytReturnLoaded && lastWirdDay ? `return:${lastWirdDay}` : null;
   const rememberZaytReturn = useCallback(() => {
     if (lastWirdDay) putUserSetting(db, ZAYT_RETURN_SEEN_KEY, lastWirdDay).catch(console.warn);

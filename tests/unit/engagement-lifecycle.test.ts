@@ -899,6 +899,30 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
     for (const { slot } of c.todaySlots.filter(({ slot }) => slot.type === "comeback")) expect(slot.route).toBe("home");
   });
 
+  it("respects a hidden streak across breaks, make-up, earn-back and returning to practice", () => {
+    const leaks = new Set<string>();
+    for (const id of [
+      "probe-missed1-grace", "probe-missed3-long", "probe-missed3-short", "ls5-earn-back-self",
+      "ls-p-paused-self", "ls-excused-self", "cp2-rest-day-paused-row", "cp2-kept-today-after-pause",
+    ]) {
+      const f = byId(id);
+      const c = buildCase({ ...f, showStreak: false }, { habit: wp03HabitInputs(f) });
+      for (const surface of SURFACES) {
+        for (const { text } of todayTexts(c, surface)) {
+          if (/streak|grace day|سلسل|يوم السماح/i.test(plain(text))) leaks.add(surface + " " + text);
+        }
+      }
+      for (const at of c.homeInstants) {
+        for (const language of LANGUAGES) {
+          const m = c.home(at).card[language].model;
+          if (m.earnBack) leaks.add(m.earnBack.fresh.text);
+          if (m.zayt?.speech && /streak|grace day|سلسل|يوم السماح/i.test(plain(m.zayt.speech.text))) leaks.add(m.zayt.speech.text);
+        }
+      }
+    }
+    expect([...leaks]).toEqual([]);
+  });
+
   it("WP-06: Home Zayt mood matches widget, London winter stake/nonstake, milestone homeNextChange, 5 opens, month impossible, earnback & LS-E", () => {
     const moodProblems: string[] = [];
     for (const fixture of fixtures) {

@@ -528,6 +528,26 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     v11.unmount();
   });
 
+  it("uses minutes for a cards-only return on a page plan and keeps the wave tied to practice", async () => {
+    mockWird = pagePlanWird();
+    mockHabit = {
+      ...habitOverview(false, 0),
+      headline: { kind: "fresh_start", longest: 1 },
+      days: [
+        { localDate: "2026-11-05", status: "done", fullMet: false },
+        { localDate: "2026-11-06", status: "grace", fullMet: false },
+      ],
+      settings: { ...parseHabitSettings(new Map()), showZayt: true, zaytTalks: false },
+    };
+    jest.mocked(loadStudyState).mockResolvedValue(makeState({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf([])));
+    await home({ openDecks: false });
+    expect(jest.mocked(WelcomeBackHomeCard).mock.calls.at(-1)?.[0]).toMatchObject({
+      step: { unit: "minutes", minutes: 5 },
+      lighterStep: { unit: "minutes", minutes: 3 },
+      zaytEventId: "return:2026-11-05",
+    });
+  });
+
   it("reserves header layout and notice order (H2, B3-FIX C) and respects settingsLocked (WP-25)", async () => {
     mockWird = pagePlanWird();
     const header = (v: ReturnType<typeof render>) => v.getByTestId("home-header");

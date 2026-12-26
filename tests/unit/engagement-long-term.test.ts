@@ -17,6 +17,7 @@ import { loadRhythm, rhythmOf, usualStartOf } from "@/lib/engagement/rhythm";
 import { prayerReadySurahs, revisionCycleOf, roadmapOf } from "@/lib/engagement/roadmap";
 import { answeredKey, dismissUpgrade, loadHomeSetupOffer } from "@/lib/engagement/upgrade";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
+import * as permission from "@/lib/notifications/permission";
 import { loadHabitOverview } from "@/lib/habit/queries";
 import { DEFAULT_HABIT_RULES } from "@/lib/habit/rules-date";
 import { parseHabitSettings, ZAYT_TALKS_KEY } from "@/lib/habit/settings";
@@ -265,6 +266,26 @@ describe("home setup/upgrade offers (upgrade)", () => {
     };
     try { await fn(store, offer); } finally { await store.close(); }
   };
+
+  it("never uses a hidden grace day to ask for reminder permission", async () => {
+    await withStore(async (s) => {
+      await writeUserSetting(s.db, "onboarding_completed", "true");
+      const now = new Date(2026, 10, 4, 9);
+      const overview = await loadHabitOverview(s.db, { now });
+      const prompt = jest.spyOn(permission, "readPermissionPrompt").mockResolvedValue({ number: 3, action: "request" });
+      const offer = (showStreak: boolean) => loadHomeSetupOffer(s.db, {
+        ...overview,
+        days: [{ localDate: "2026-11-03", status: "grace", fullMet: false }],
+        settings: { ...overview.settings, showStreak },
+      }, "en", false, now);
+      try {
+        expect(await offer(true)).toMatchObject({ step: "gracePermission" });
+        expect(await offer(false)).toBeNull();
+      } finally {
+        prompt.mockRestore();
+      }
+    });
+  });
 
   it("walks upgrade steps per day, keeps Zayt answer device-only, respects web/language/onboarding/backup gates", async () => {
     await withStore(async (s, offer) => {
