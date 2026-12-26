@@ -33,7 +33,7 @@ data class WidgetMonth(val label: String, val short: String, val percent: Int)
 data class WidgetEntry(
   val startsAt: Long,
   val state: String,
-  /** Engagement 4.3: none, calm, steady, eager, last or rest. `last` is still: no loop plays. */
+  /** Engagement 4.3: none, calm, steady, eager, last or rest. Deadline poses have their own loops. */
   val level: String,
   val scene: String,
   /** Null when Show Zayt is off. */
@@ -97,6 +97,7 @@ object WidgetLimits {
   val POSES = setOf(
     "rest", "warm", "wave", "glow", "open", "shimmer", "milestone", "sit", "glow_halo", "open_halo", "warm_halo", "shimmer_halo",
     "eager", "bounce_up", "lean_in", "antsy", "ready", "sit_halo",
+    "worried", "anxious", "panicked",
   )
   val LEVELS = setOf("none", "calm", "steady", "eager", "last", "rest")
   val FLAMES = setOf("lit", "unlit", "glow", "outline")

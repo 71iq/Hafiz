@@ -821,7 +821,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect([tallArt.get("android:layout_width"), tallArt.get("android:layout_weight")]).toEqual(["0dp", "1"]);
 
     const zaytKt = readKt("WidgetZayt.kt");
-    const poses = [...zaytKt.matchAll(/^  [A-Z_]+\(R\.drawable\.(hafiz_zayt_\w+), R\.id\.(\w+)\)/gm)];
+    const poses = [...zaytKt.matchAll(/^  [A-Z_]+\(R\.drawable\.(hafiz_(?:widget_)?zayt_\w+), R\.id\.(\w+)\)/gm)];
     const stills = poses.map((m) => m[1]);
     const player = readRes("layout/hafiz_zayt_player.xml");
     expect([...player.matchAll(/android:id="@\+id\/(zayt_layer_\w+)"/g)].map((m) => m[1])).toEqual(poses.map((m) => m[2]));
@@ -832,6 +832,12 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
       const xml = readRes(`drawable/${layer}.xml`);
       const first = /android:drawable="@drawable\/(\w+)"/.exec(xml)?.[1] ?? layer;
       expect([layer, first]).toEqual([layer, stills[idx]]);
+      if (first.startsWith("hafiz_widget_zayt_")) {
+        const frames = [...xml.matchAll(/<item android:drawable="@drawable\/(\w+)"/g)];
+        expect(frames).toHaveLength(4);
+        for (const [, frame] of frames) expect(fs.existsSync(path.join(res, "drawable-nodpi", frame + ".webp"))).toBe(true);
+        continue;
+      }
       const vector = readRes(`drawable/${first}.xml`);
       for (const [, target] of xml.matchAll(/<target android:name="(\w+)"/g)) expect(vector).toContain(`android:name="${target}"`);
       for (const [, frame] of xml.matchAll(/<item android:drawable="@drawable\/(\w+)"/g)) expect(readRes(`drawable/${frame}.xml`)).toContain("<vector");
@@ -850,6 +856,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
       ...WIDGET_POSE_SETS.eager,
       ...WIDGET_POSE_SETS.ready,
       ...WIDGET_POSE_SETS.welcome,
+      "worried", "anxious", "panicked",
     ]);
     for (const [, pose] of openDay.matchAll(/"(\w+)"(?= ->|,)/g)) {
       if (!(WIDGET_LEVELS as readonly string[]).includes(pose)) expect([pose, openPoses.has(pose)]).toEqual([pose, true]);
@@ -883,14 +890,14 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
       expect(targets.map((m) => m[1])).toEqual(expect.arrayContaining(["breath", "blink"]));
     }
 
-    const retiredPoses = ["worried", "anxious", "panicked", "relieved", "lonely", "fretful", "nervous", "frantic", "impatient"];
+    const retiredPoses = ["relieved", "lonely", "fretful", "nervous", "frantic", "impatient"];
     for (const [set, setPoses] of Object.entries(WIDGET_POSE_SETS)) {
       for (const pose of setPoses as readonly string[]) {
         expect([set, pose, (WIDGET_POSES as readonly string[]).includes(pose)]).toEqual([set, pose, true]);
         expect([set, pose, retiredPoses.includes(pose)]).toEqual([set, pose, false]);
       }
     }
-    const retired = /(worried|anxious|panicked|relieved|lonely|fretful|nervous|frantic|impatient|ember_red|ember_\w+_(dim|loop)|dawn_red|flame_motion)/;
+    const retired = /(relieved|lonely|fretful|nervous|frantic|impatient|ember_red|ember_\w+_(dim|loop)|dawn_red|flame_motion)/;
     expect(["drawable", "drawable-nodpi", "layout"].flatMap((d) => fs.readdirSync(path.join(res, d))).filter((n) => retired.test(n))).toEqual([]);
     const sources = [
       ...["drawable", "layout"].flatMap((d) => fs.readdirSync(path.join(res, d)).map((n) => path.join(res, d, n))),

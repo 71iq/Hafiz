@@ -415,11 +415,61 @@
       "lineDescription": null
     },
     {
+      "startsAt": 1795536000000,
+      "state": "open_day",
+      "level": "steady",
+      "scene": "day",
+      "pose": "worried",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "All it takes: 1 page",
+      "lineKey": false,
+      "note": "11 wird days so far",
+      "later": null,
+      "laterChip": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "W"
+        },
+        {
+          "mark": "lit",
+          "label": "T"
+        },
+        {
+          "mark": "lit",
+          "label": "F"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "open",
+          "label": "T"
+        }
+      ],
+      "month": null,
+      "contentDescription": "All it takes: 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
+    },
+    {
       "startsAt": 1795543200000,
       "state": "open_evening",
       "level": "eager",
       "scene": "dusk",
-      "pose": "lean_in",
+      "pose": "anxious",
       "flame": "glow",
       "tier": 1,
       "count": "13",
@@ -469,7 +519,7 @@
       "state": "open_evening",
       "level": "last",
       "scene": "night",
-      "pose": "antsy",
+      "pose": "panicked",
       "flame": "glow",
       "tier": 1,
       "count": "13",
@@ -615,11 +665,111 @@
       "lineDescription": null
     },
     {
+      "startsAt": 1795584600000,
+      "state": "make_up",
+      "level": "calm",
+      "scene": "dawn",
+      "pose": "worried",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "Yesterday counts till 12:30 PM",
+      "lineKey": true,
+      "note": null,
+      "later": null,
+      "laterChip": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "T"
+        },
+        {
+          "mark": "lit",
+          "label": "F"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "open",
+          "label": "W"
+        }
+      ],
+      "month": null,
+      "contentDescription": "Yesterday counts till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
+    },
+    {
       "startsAt": 1795588200000,
       "state": "make_up",
       "level": "eager",
       "scene": "dawn_rose",
-      "pose": "eager",
+      "pose": "worried",
+      "flame": "unlit",
+      "tier": 1,
+      "count": "13",
+      "line": "Rescue window: till 12:30 PM",
+      "lineKey": true,
+      "note": null,
+      "later": null,
+      "laterChip": null,
+      "week": [
+        {
+          "mark": "lit",
+          "label": "T"
+        },
+        {
+          "mark": "lit",
+          "label": "F"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "lit",
+          "label": "S"
+        },
+        {
+          "mark": "kept",
+          "label": "M"
+        },
+        {
+          "mark": "empty",
+          "label": "T"
+        },
+        {
+          "mark": "open",
+          "label": "W"
+        }
+      ],
+      "month": null,
+      "contentDescription": "Rescue window: till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
+      "tap": "wird",
+      "lineTap": null,
+      "lineDescription": null
+    },
+    {
+      "startsAt": 1795591800000,
+      "state": "make_up",
+      "level": "eager",
+      "scene": "dawn_rose",
+      "pose": "anxious",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
@@ -669,7 +819,7 @@
       "state": "make_up",
       "level": "last",
       "scene": "dawn_rose",
-      "pose": "ready",
+      "pose": "panicked",
       "flame": "unlit",
       "tier": 1,
       "count": "13",

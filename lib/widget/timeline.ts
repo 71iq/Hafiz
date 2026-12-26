@@ -163,8 +163,8 @@ function minus(at: Date, ms: number): number {
 
 /**
  * Engagement 4.3: the instants a date's entry can change. Hard points (midnight, the make-up cutoff
- * C) keep their time, because the day or the make-up ends there. Soft points (W, A, noon, C − 3 h,
- * C − 1 h, R_day − 5 h, the eager start, V, 20:00, R_day − 1 h, R_day, Maghrib on Fridays) only change the
+ * C) keep their time, because the day or the make-up ends there. Soft points (W, A, noon, C − 4/3/2 h,
+ * C − 1 h, R_day − 5/4/2 h, the eager start, V, 20:00, R_day − 1 h, R_day and Friday Maghrib) change the
  * level, the sky or a note, so each may move onto a notification within 10 minutes. No point counts
  * hours (D-60).
  */
@@ -179,9 +179,13 @@ function changePoints(
     times.wokeAt.getTime(),
     times.anchorAt.getTime(),
     noon.getTime(),
+    minus(times.cutoffToday, 4 * HOUR),
     minus(times.cutoffToday, 3 * HOUR),
+    minus(times.cutoffToday, 2 * HOUR),
     minus(times.cutoffToday, HOUR),
     minus(rday, 5 * HOUR),
+    minus(rday, 4 * HOUR),
+    minus(rday, 2 * HOUR),
     eagerStartOf(times, "streakStake").getTime(),
     minus(rday, HOUR),
     rday.getTime(),
@@ -432,8 +436,15 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     group.push(item);
   }
   for (const day of byDay.values()) {
-    for (let index = day.length - 1; day.length > WIDGET_MAX_DAY_ENTRIES && index > 0; index -= 1) {
-      if (onlyCosmetic(day[index - 1].content, day[index].content)) day.splice(index, 1);
+    // Prefer to drop a sky-only change before a deadline face. Never displace the actual
+    // cutoff, an action or a change in what the widget says to make room for an expression.
+    for (const keepFaces of [true, false]) {
+      for (let index = day.length - 1; day.length > WIDGET_MAX_DAY_ENTRIES && index > 0; index -= 1) {
+        const previous = day[index - 1].content;
+        const current = day[index].content;
+        if (keepFaces && previous.pose !== current.pose) continue;
+        if (onlyCosmetic(previous, current)) day.splice(index, 1);
+      }
     }
     for (let i = 0; i < day.length; i += 1) {
       const item = day[i];

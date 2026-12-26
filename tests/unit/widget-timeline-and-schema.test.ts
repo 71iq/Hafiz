@@ -188,6 +188,35 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
 });
 
 describe("engagement 4.3 levels, change points, budget, picks, and basics", () => {
+  it.each(["self", "child"] as const)("restores all three deadline faces for %s without changing reminder text or taps", (profile) => {
+    const sleep = profile === "child" ? 20 : 23;
+    const history = [...days("done", "2026-11-10", "2026-11-19"), ...days("grace", "2026-11-20", "2026-11-21")];
+    const options = { profile, zaytTalks: false, sleepMinutes: sleep * 60, days: [...history, ...days("done", "2026-11-22", "2026-11-22")], now: at(D, 6) };
+    const faces = ["worried", "anxious", "panicked"];
+    for (const makeUp of [false, true]) {
+      const input = makeUp ? { ...options, days: history } : options;
+      const end = makeUp ? at(D, 12, 30) : at(D, sleep);
+      const moments = [4, 2, 1].map((h) => new Date(end.getTime() - h * 60 * MINUTE));
+      const timeline = build(input);
+      expect(moments.map((t) => entryAt(timeline, t).pose)).toEqual(faces);
+      const withoutArt = build({ ...input, showZayt: false });
+      for (const t of moments) {
+        const { line, tap, flame, level, contentDescription } = entryAt(withoutArt, t);
+        expect(entryAt(timeline, t)).toMatchObject({ line, tap, flame, level, contentDescription });
+      }
+      expect(faces).not.toContain(entryAt(timeline, new Date(moments[0].getTime() - MINUTE)).pose);
+      expect(faces).not.toContain(entryAt(timeline, end).pose);
+      for (const extra of [{ showZayt: false }, { showDeadline: false }, { calmEvenings: true }, { showStreak: false }]) {
+        const capped = build({ ...input, ...extra });
+        for (const t of moments) expect(faces).not.toContain(entryAt(capped, t).pose);
+      }
+    }
+    for (const protectedDays of [days("done", "2026-11-11", "2026-11-22"), days("done", "2026-11-11", D)]) {
+      const protectedDay = build({ ...options, days: protectedDays });
+      for (const e of entriesOn(protectedDay, D)) expect(faces).not.toContain(e.pose);
+    }
+  });
+
   it("advances the first-day and earn-back poses with their level", () => {
     for (const options of [{ plan: pagePlan() }, { days: days("done", "2026-11-08", "2026-11-19") }]) {
       const timeline = build(options);

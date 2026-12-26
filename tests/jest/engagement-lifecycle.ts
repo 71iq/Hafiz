@@ -1064,13 +1064,12 @@ export function widgetTexts(entry: WidgetEntry): string[] {
 }
 
 /**
- * Mood families (2.9.1) for the widget poses. "distress" is any pose outside them; the faces 1.1,
- * 4.4 and 5.3 retire left WIDGET_POSES with their art (WP-22). The ready set (antsy, ready) shows
- * inside eager evenings, so it counts as eager.
+ * The widget's deadline faces follow the cutoff independently of Home and notification tone.
+ * Any unclassified pose still fails the catalog check.
  */
 export function poseFamily(
   pose: WidgetPose | null,
-): "calm" | "warm" | "eager" | "rest" | "celebrate" | "distress" | null {
+): "calm" | "warm" | "eager" | "rest" | "celebrate" | "deadline" | "distress" | null {
   switch (pose) {
     case null:
       return null;
@@ -1090,6 +1089,10 @@ export function poseFamily(
     case "antsy":
     case "ready":
       return "eager";
+    case "worried":
+    case "anxious":
+    case "panicked":
+      return "deadline";
     case "sit":
     case "sit_halo":
       return "rest";

@@ -21,8 +21,9 @@ const layout = path.join(res, "layout");
 const BLINKING = ["rest", "warm", "wave", "glow", "open", "glow_halo", "open_halo", "warm_halo"];
 /** The exported frame lists for the older bitmap clips; the live widget plays the vector player. */
 const CLIPS = { done: "done", done_halo: "done_halo", milestone: "turn" };
-/** Faces retired in WP-22 (engagement 4.4, P-03). An older export may still hold their loops. */
-const RETIRED = /^(worried|anxious|panicked|relieved|lonely|fretful|nervous|frantic|impatient)(_halo)?$/;
+/** The three restored loops are pinned to the November 21 studio frames. Later exports
+ * reused the worried/anxious names for smiling artwork. Leave the approved loops intact. */
+const SKIP_LOOP = /^(worried|anxious|panicked|relieved|lonely|fretful|nervous|frantic|impatient)(_halo)?$/;
 /**
  * Open eyes, then the studio's slow blink of a quarter second (Zayt spec 5.6). Two unequal gaps keep
  * the loop from reading as a metronome.
@@ -90,7 +91,7 @@ for (const pose of BLINKING) {
 
 // The eager idle loop. The retired faces' loops are skipped.
 const loops = Object.fromEntries(
-  Object.entries(JSON.parse(await readFile(path.join(source, "loops.json"), "utf8"))).filter(([pose]) => !RETIRED.test(pose)),
+  Object.entries(JSON.parse(await readFile(path.join(source, "loops.json"), "utf8"))).filter(([pose]) => !SKIP_LOOP.test(pose)),
 );
 for (const [pose, frames] of Object.entries(loops)) {
   if (!Array.isArray(frames) || frames.length < 2) throw new Error(`loops.json has no frames for ${pose}`);

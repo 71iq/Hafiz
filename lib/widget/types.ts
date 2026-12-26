@@ -59,9 +59,8 @@ export const WIDGET_SCENES = [
   "dawn_rose",
 ] as const;
 /**
- * Zayt's still. The _halo poses carry their own light for the night scenes. The urgency faces
- * (worried to frantic, relieved and lonely) and `impatient`, antsy's old name, were retired with
- * their art (engagement 4.4, P-03, WP-22); no released build wrote a version 3 timeline with them.
+ * Zayt's still. The _halo poses carry their own light for the night scenes.
+ * The three deadline faces are independent of the reminder's tone and escalation level.
  */
 export const WIDGET_POSES = [
   "rest",
@@ -82,6 +81,9 @@ export const WIDGET_POSES = [
   "antsy",
   "ready",
   "sit_halo",
+  "worried",
+  "anxious",
+  "panicked",
 ] as const;
 /**
  * Engagement 4.3 levels, from the real deadline and the evening kind: calm, steady, eager, last and
