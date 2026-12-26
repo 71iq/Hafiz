@@ -239,7 +239,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       milestones.late !== null ||
       milestones.lifetime !== null ||
       milestones.month !== null;
-    const earnBack = overview.headline.kind === "earn_back" ? overview.headline.earnBack : null;
+    const earnBack = showStreak && overview.headline.kind === "earn_back" ? overview.headline.earnBack : null;
     const madeUp = event.kind === "made_up";
 
     // The title: the rarest moment first (5.4's khatm, then a return over a milestone), first-week
@@ -251,10 +251,11 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
       if (showStreak && facts.graceHeld >= 1) push(line("se.return.grace"));
     } else if (first !== null && !madeUp) {
       const yesterdayGrace = overview.days.find((day) => day.localDate === addDays(today, -1))?.status === "grace";
-      if (yesterdayGrace && first >= 2) title = line("se.firstGrace", { dayOrd: first });
+      if (!showStreak && first === 1) title = line("se.first1.plain");
+      else if (showStreak && yesterdayGrace && first >= 2) title = line("se.firstGrace", { dayOrd: first });
       else if (first === 2) title = line(facts.firstRun && facts.consecutivePractice ? "se.first2" : "se.first2.any");
       else title = line(`se.first${first}`);
-      if (first === 1) push(line("se.first1.rules"));
+      if (showStreak && first === 1) push(line("se.first1.rules"));
     } else if (milestones.streak) {
       title = streakLine(milestones.streak.days);
       titleFrom = "streak";
@@ -337,7 +338,7 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
     const firstMilestone = first === 3 || first === 7;
     if (facts.returnDay) moment = "return";
     else if (anyMilestone || firstMilestone) moment = "milestone";
-    else if (event.kind === "earned_back") moment = "earnBack";
+    else if (showStreak && event.kind === "earned_back") moment = "earnBack";
     else if (first !== null && first <= 6) moment = "first";
     else if (milestones.tier !== null) moment = "tier";
     else if (weekSaid) moment = "week";

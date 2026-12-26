@@ -1,6 +1,8 @@
 import type { Href } from "expo-router";
 import type { AppDatabase } from "@/lib/database/types";
-import { diffDays } from "@/lib/habit/dates";
+import { gapOn } from "@/lib/engagement/facts";
+import { isRestDay } from "@/lib/habit/rest-days";
+import { toDayMap } from "@/lib/habit/streak";
 import { loadHabitOverview } from "@/lib/habit/queries";
 import { countSecondLooks, hasMemorizeTarget } from "@/lib/hifz/memorize";
 import { readMemorizedPageNumbers } from "@/lib/hifz/memorized-ayahs";
@@ -78,12 +80,11 @@ export async function loadStudyState(db: AppDatabase, now = new Date()): Promise
       secondLooksDue +
       (plan.unit === "ayah" ? queue.planCards.length : 0);
 
-    const lastWirdDay = habit.days.filter((day) => day.localDate <= habit.today).at(-1)?.localDate ?? null;
+    // Use the same practice gap as Home. Grace covers a miss but does not end the gap.
     const returning =
       wird.todo.length > 0 &&
       !habit.streak.doneToday &&
-      lastWirdDay !== null &&
-      diffDays(lastWirdDay, habit.today) >= 7;
+      (gapOn(toDayMap(habit.days), habit.today, (date) => isRestDay(habit.settings.restWeekdays, date)) ?? 0) >= 7;
     const state = (step: StudyStep): StudyState => ({
       step,
       queue,

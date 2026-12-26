@@ -188,6 +188,33 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
 });
 
 describe("engagement 4.3 levels, change points, budget, picks, and basics", () => {
+  it("advances the first-day and earn-back poses with their level", () => {
+    for (const options of [{ plan: pagePlan() }, { days: days("done", "2026-11-08", "2026-11-19") }]) {
+      const timeline = build(options);
+      const calm = entryAt(timeline, at(D, 14));
+      const steady = entryAt(timeline, at(D, 18));
+      expect(["begin", "earn_back_open"]).toContain(calm.state);
+      expect(steady).toMatchObject({ state: calm.state, level: "steady" });
+      expect(WIDGET_POSE_SETS.warm).toContain(steady.pose);
+      expect(steady.pose).not.toBe(calm.pose);
+    }
+  });
+
+  it("switches the first-day and completed skies at the earlier of evening and 20:00, even offline", () => {
+    const completed = days("done", "2026-11-03", D);
+    for (const options of [{ plan: pagePlan() }, { days: completed }, { days: completed, plan: pagePlan() }]) {
+      const night = options.days ? "radiant_night" : "night";
+      const timeline = build(options);
+      expect(entryAt(timeline, at(D, 19, 59)).scene).not.toBe(night);
+      expect(entryAt(timeline, at(D, 20)).scene).toBe(night);
+      expect(entryAt(build({ ...options, now: at(D, 20, 15) }), at(D, 20, 15)).scene).toBe(night);
+      expect(entryAt(build({ ...options, sleepMinutes: 21 * 60 + 30 }), at(D, 19, 30)).scene).toBe(night);
+    }
+    // The visual cutoff cannot bring a reminder, escalation or milestone countdown forward.
+    const open = build(exampleInput());
+    expect(entryAt(open, at(D, 20))).toEqual(entryAt(open, at(D, 19, 59)));
+  });
+
   it("enforces eager/last escalation rules, caps, rest at R_day, and grace-stake last hour", () => {
     const stake = { days: days("done", "2026-09-01", "2026-11-22"), now: at(D, 15) };
     const escalated = (tl: WidgetTimeline) => entriesOn(tl, D).filter((e) => e.level === "eager" || e.level === "last");

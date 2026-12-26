@@ -4579,6 +4579,18 @@
   "en": "A new milestone today.",
   "ar": "محطة جديدة اليوم."
  },
+ "home.excused.plain": {
+  "en": "Excused day.",
+  "ar": "يوم معذور."
+ },
+ "home.keptToday.plain": {
+  "en": "Today is covered.",
+  "ar": "يومك محتسب."
+ },
+ "home.paused.plain": {
+  "en": "Paused until Dec 28.",
+  "ar": "توقف مؤقت حتى ٢٨ ديسمبر."
+ },
  "home.excused": {
   "en": "Excused day. Your streak is safe.",
   "ar": "يوم معذور، وسلسلتك بأمان."
@@ -6469,8 +6481,8 @@
   "ar 101": "عادت سلسلتك، وطولها ١٠١ يوم."
  },
  "se.earn.back.plain": {
-  "en": "Your streak is back.",
-  "ar": "عادت سلسلتك."
+  "en": "You're back to your wird.",
+  "ar": "عدت إلى وِردك."
  },
  "se.result.surah": {
   "en": "Surah al-Mulk is steady again.",
@@ -6605,6 +6617,10 @@
   "ar 100": "غدًا قد تبلغ السلسلة ١٠٠ يوم.",
   "en 101": "Tomorrow could be day 101.",
   "ar 101": "غدًا قد تبلغ السلسلة ١٠١ يوم."
+ },
+ "se.first1.plain": {
+  "en": "Day 1 done.",
+  "ar": "اليوم الأول تمّ."
  },
  "se.first1": {
   "en": "Day 1! Your streak has started.",
@@ -7542,6 +7558,10 @@
  "w.dayoff": {
   "en": "Streak safe today",
   "ar": "سلسلتك بأمان اليوم"
+ },
+ "w.dayoff.plain": {
+  "en": "Today is covered",
+  "ar": "يومك محتسب"
  },
  "w.fallback": {
   "en": "Open Hafiz to see today",

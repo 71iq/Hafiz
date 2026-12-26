@@ -55,7 +55,7 @@ export async function loadHomeSetupOffer(
   const [prompt, prefs] = await Promise.all([readPermissionPrompt(db, { now }).catch(() => null), readReminderPrefs(db)]);
   const firstGrace = overview.days.find((day) => day.status === "grace");
   const graceDue =
-    prefs.enabled && prompt?.number === 3 && firstGrace?.localDate === addDays(today, -1) && now.getHours() < 12;
+    settings.showStreak && prefs.enabled && prompt?.number === 3 && firstGrace?.localDate === addDays(today, -1) && now.getHours() < 12;
   const compatible = !web || accountHonorsEngagementSettings(settings);
   let result: HomeSetupOffer | null = null;
   await db.withTransactionAsync(async (tx) => {

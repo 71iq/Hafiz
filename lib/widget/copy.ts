@@ -149,6 +149,8 @@ type Language = "en" | "ar";
 
 const HOUR = 3_600_000;
 const NOON = 12 * 60;
+/** Begin and completed days switch skies by 20:00 even when the evening cue comes later. */
+export const WIDGET_NIGHT_MINUTES = 20 * 60;
 
 /**
  * A stable pick among `count` options for this date and key, so every refresh agrees. FNV-1a with a
@@ -202,7 +204,8 @@ export function widgetPose(set: WidgetPoseSet, date: LocalDate, scene: WidgetSce
   const night = NIGHT_SCENES.has(scene);
   const choose = (name: WidgetPoseSet, previous: WidgetPose | null): WidgetPose => {
     const all: readonly WidgetPose[] = WIDGET_POSE_SETS[name];
-    const lit = night ? all.filter((pose) => HALO[pose] !== undefined) : all;
+    // A night sky must not reroll the preceding daytime pick and displace a still-eligible pose.
+    const lit = night && name === set ? all.filter((pose) => HALO[pose] !== undefined) : all;
     const pool = lit.length > 0 ? lit : all;
     const fresh = pool.filter((pose) => pose !== previous);
     const options = fresh.length > 0 ? fresh : pool;
@@ -279,11 +282,13 @@ function widgetArt(
   stakeKind: "streakStake" | "graceStake" | null,
 ): readonly [WidgetScene, WidgetPoseSet] {
   const dark = at.getTime() >= darkAt(times);
+  const night = dark || clock.minutesOf(at) >= WIDGET_NIGHT_MINUTES;
   switch (state) {
     case "begin":
-    case "fresh_start":
     case "earn_back_open":
-      return [calmSky(at, clock, times), state === "fresh_start" ? "welcome" : "calm"];
+      return [state === "begin" && night ? "night" : calmSky(at, clock, times), level === "steady" ? "warm" : "calm"];
+    case "fresh_start":
+      return [calmSky(at, clock, times), "welcome"];
     case "make_up":
       if (level === "last") return ["dawn_rose", "ready"];
       if (level === "eager") return ["dawn_rose", "eager"];
@@ -306,7 +311,7 @@ function widgetArt(
     case "earn_back_done":
     case "done":
     case "safe":
-      return [dark ? "radiant_night" : "radiant", "done"];
+      return [night ? "radiant_night" : "radiant", "done"];
     case "welcome":
       return ["sunrise", "welcome"];
     case "milestone":
@@ -543,6 +548,7 @@ const FAMILIES = {
   milestone: lineFamily("milestone", ["w.milestone"], "w.milestone.plain", zaytLines("milestone", 4)),
   milestonePlain: lineFamily("milestonePlain", ["w.milestone.plain"]),
   dayoff: lineFamily("dayoff", ["w.dayoff"]),
+  dayoffPlain: lineFamily("dayoff", ["w.dayoff.plain"]),
   kahf: lineFamily("kahf", ["w.kahf"]),
 } as const satisfies Record<string, LineFamily>;
 
@@ -595,6 +601,7 @@ function familyLine(
   options: Readonly<{
     language: Language;
     showZayt: boolean;
+    showStreak: boolean;
     child: boolean;
     date: LocalDate;
     morning: boolean;
@@ -603,7 +610,9 @@ function familyLine(
   }>,
 ): Picked | null {
   const render = (key: string): Picked | null => {
-    if (options.child && copyMetaOf(key)?.adult) return null;
+    const meta = copyMetaOf(key);
+    if (options.child && meta?.adult) return null;
+    if (!options.showStreak && meta?.preds?.includes("streak")) return null;
     const rendered = renderCopy(key, values, { language: options.language });
     const text = rendered === null ? null : keepNumbersTogether(rendered);
     return text !== null && text.length <= WIDGET_LINE_MAX ? { key, text } : null;
@@ -824,6 +833,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const morning = clock.minutesOf(at) < NOON;
   const lineOptions = {
     language,
+    showStreak,
     showZayt: input.showZayt && input.zaytTalks !== false,
     child: facts.child,
     date,
@@ -847,7 +857,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       case "begin":
         return input.plan.plan === "none" ? [FAMILIES.noplan] : [FAMILIES.beginStep, FAMILIES.begin];
       case "fresh_start":
-        return [FAMILIES.freshStep, FAMILIES.fresh];
+        return [FAMILIES.freshStep, showStreak ? FAMILIES.fresh : FAMILIES.steady];
       case "open_day":
         // A milestone evening names how near it is from V (2.9).
         if (entryLevel === "steady" && moment.evening === "milestone" && at.getTime() >= darkAt(times)) {
@@ -870,7 +880,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
           entryLevel === "last" ? FAMILIES.makeupLast : entryLevel === "eager" ? FAMILIES.makeupEager : FAMILIES.makeup,
         ];
       case "earn_back_open":
-        return [FAMILIES.earnback];
+        return [showStreak ? FAMILIES.earnback : FAMILIES.steady];
       case "earn_back_done":
         return [FAMILIES.earnbackDone];
       case "done":
@@ -886,7 +896,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       case "milestone":
         return [streakNumbers ? FAMILIES.milestone : FAMILIES.milestonePlain];
       case "day_off":
-        return [FAMILIES.dayoff];
+        return [showStreak && length > 0 ? FAMILIES.dayoff : FAMILIES.dayoffPlain];
       default: {
         const unknown: never = state;
         throw new Error(`Unknown widget state ${String(unknown)}`);
@@ -924,13 +934,13 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     switch (note) {
       case "graceUsed":
         // 8.7 w.note.graceUsed says "yesterday", and shows until noon (2.9).
-        return snapshot.recentGraceDay === yesterday && morning ? render("w.note.graceUsed", {}) : null;
+        return showStreak && snapshot.recentGraceDay === yesterday && morning ? render("w.note.graceUsed", {}) : null;
       case "madeUp":
         return projection.days.some((day) => day.localDate === yesterday && day.status === "made_up")
           ? render("w.note.madeUp", {})
           : null;
       case "makeupGrace":
-        return snapshot.graceHeld > 0 ? render("w.note.makeupGrace", {}) : null;
+        return showStreak && snapshot.graceHeld > 0 ? render("w.note.makeupGrace", {}) : null;
       case "plan":
         // `P`: a whole-page plan total, with the minimum beside it.
         return plan.valid && input.plan.plan === "pages" && input.plan.pagesLeft > 0 && showNumbers

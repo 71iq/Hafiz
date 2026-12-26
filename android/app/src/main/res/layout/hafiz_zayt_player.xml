@@ -23,4 +23,9 @@
     <ProgressBar android:id="@+id/zayt_layer_milestone" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_milestone_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_turn" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_turn"/>
     <ImageView android:id="@+id/zayt_layer_eager_still" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_eager"/>
+    <ProgressBar android:id="@+id/zayt_layer_idle_warm" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_idle_warm_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_glow" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_glow_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_bounce_up" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_bounce_up_loop"/>
+    <ImageView android:id="@+id/zayt_layer_lean_in_still" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_lean_in"/>
+    <ImageView android:id="@+id/zayt_layer_bounce_up_still" style="@style/HafizZaytStill" android:src="@drawable/hafiz_zayt_bounce_up"/>
 </ViewFlipper>

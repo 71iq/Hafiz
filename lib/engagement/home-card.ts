@@ -373,11 +373,17 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
   const pending = input.stepPending === true;
   const pendingLine = () => must("home.open.pending", {}, "home.open.pending");
 
+  const plainStep = () => {
+    if (nothingDue) return must("home.open.nothingDue", {}, "home.open.nothingDue");
+    if (pending || input.welcomeBack) return pendingLine();
+    return must("home.open.plain", { step }, "home.open.pending");
+  };
+
   // The one main line (8.3, 2.9).
   let message: HomeLine;
   switch (dayState) {
     case "DAY-NOPLAN":
-      message = must("home.noplan", {}, "home.noplan");
+      message = must(showStreak ? "home.noplan" : "w.noplan", {}, "w.noplan");
       break;
     case "DAY-START":
       if (nothingDue) {
@@ -453,6 +459,10 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
         message = must("home.open.plain", { step }, "home.open.plain");
         break;
       }
+      if (!showStreak) {
+        message = plainStep();
+        break;
+      }
       // 8.2.9: the way back names only a path the window still allows.
       const path = earnBackPath(headline.earnBack, today, doneToday, flags.fullDay);
       const pathText = path
@@ -462,7 +472,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
             options,
           ) ?? "")
         : "";
-      const key = showStreak ? "home.earnback" : "home.earnback.plain";
+      const key = "home.earnback";
       const rendered = line(key, { days: headline.earnBack.brokenLength, path: pathText });
       message = rendered ? { key, text: rendered.text.trim() } : must("home.open.plain", { step }, "home.open.plain");
       break;
@@ -491,27 +501,26 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     case "DAY-OFF": {
       const { headline } = snapshot;
       const kind = headline.kind;
-      // WIRD-12: a rest day with no run going into it has no streak to call safe.
-      const noRun = kind === "rest_day" && headline.length === 0;
-      const key = noRun
-        ? "habitRestDayPlain"
-        : kind === "excused_today"
-          ? "home.excused"
-          : kind === "kept_today"
-            ? "home.keptToday"
-            : "home.restDay";
-      message = must(key, {}, "home.keptToday");
+      // No streak to call safe on a day off without an active run.
+      const plain = !showStreak || facts.streak === 0;
+      const key = kind === "excused_today" ? "home.excused" : kind === "kept_today" ? "home.keptToday" : "home.restDay";
+      const neutral = key === "home.restDay" ? "habitRestDayPlain" : `${key}.plain`;
+      message = must(plain ? neutral : key, {}, neutral);
       break;
     }
     case "DAY-PAUSED":
       message = must(
-        "home.paused",
+        showStreak && facts.streak > 0 ? "home.paused" : "home.paused.plain",
         { date: flags.until ? formatShortDate(flags.until, language) : null },
-        "home.keptToday",
+        "home.keptToday.plain",
       );
       break;
     case "DAY-FRESH":
       // GR2-01: under the welcome back's own amounts, or with nothing due, the line names none.
+      if (!showStreak) {
+        message = plainStep();
+        break;
+      }
       message =
         input.welcomeBack || nothingDue || pending
           ? must("home.fresh.plain", {}, "home.fresh.plain")
@@ -655,7 +664,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
 
   // Earn-back dots and the way out (6.2).
   const earnBack =
-    snapshot.headline.kind === "earn_back"
+    showStreak && snapshot.headline.kind === "earn_back"
       ? {
           done: Math.min(EARN_BACK_NEED, snapshot.headline.earnBack.daysDone),
           need: EARN_BACK_NEED,
@@ -896,7 +905,7 @@ function speechFamily(input: HomeCardInput, pose: HomeZaytPose, monthMet: boolea
     case "DAY-MAKEUP":
       return "makeup";
     case "DAY-EARNBACK":
-      return pose === "done" ? "done" : "earnback";
+      return pose === "done" ? "done" : view.facts.showStreak ? "earnback" : "open";
     case "DAY-KEPT":
       return "kept";
     case "DAY-DONE":
@@ -930,7 +939,7 @@ function speechEligible(key: string, input: HomeCardInput, monthGoal: MonthGoal 
   for (const pred of meta.preds ?? []) {
     if (pred === "am" && hour >= 12) return false;
     if (pred === "pm" && (hour < 12 || hour >= 17)) return false;
-    if (pred === "streak" && !view.facts.showStreak) return false;
+    if (pred === "streak" && (!view.facts.showStreak || (meta.family === "off" && view.facts.streak === 0))) return false;
     if (pred === "rest" && view.deadline.phase !== "rest") return false;
     if (pred === "eve" && !view.facts.eve) return false;
     // GR1-06: a seasonal copy-pack line shows only on dates in Ramadan (the adjusted Hijri date).

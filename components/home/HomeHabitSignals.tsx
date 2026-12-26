@@ -202,11 +202,14 @@ export function HomeReturnCards({
   onCloseElsewhereBack: () => void;
   onToast: (message: string) => void;
 }) {
+  // A cards-only session counts minutes even on a page plan.
+  const lighterUnit = step?.kind === "cards" ? "ayah" : (wird?.plan.unit ?? null);
   return (
     <>
       {welcomeBack === "engagement" && habit && wird && step && returnFacts?.lastWirdDay && returnFacts.gap !== null ? (
         <HomeCardSignal db={db} card="welcomeBack">
           <WelcomeBackHomeCard
+            key={returnFacts.lastWirdDay}
             db={db}
             language={uiLanguage}
             s={s}
@@ -222,12 +225,12 @@ export function HomeReturnCards({
               unit: wird.plan.unit,
               newLinesLeft: Math.max(0, wird.newLines - wird.memorizeLinesToday),
             })}
-            lighterStep={lighterStep(habit.settings.storedMinimum, wird.plan.unit)}
+            lighterStep={lighterStep(habit.settings.storedMinimum, lighterUnit)}
             lighter={lighterChoice({
               stored: habit.settings.storedMinimum,
               lighter: habit.settings.lighter,
               today: habit.today,
-              unit: wird.plan.unit,
+              unit: lighterUnit,
               stepKind: step.kind,
             })}
             lighterWeek={lighterWeek(habit.settings.storedMinimum, habit.today)}
