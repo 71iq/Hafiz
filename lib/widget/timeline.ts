@@ -19,6 +19,7 @@ import type { PrayerName } from "@/lib/prayer/times";
 import {
   describeWidgetEntry,
   widgetPickId,
+  WIDGET_NIGHT_MINUTES,
   type WidgetCopyInput,
   type WidgetStepSource,
   type WidgetLater,
@@ -163,7 +164,7 @@ function minus(at: Date, ms: number): number {
 /**
  * Engagement 4.3: the instants a date's entry can change. Hard points (midnight, the make-up cutoff
  * C) keep their time, because the day or the make-up ends there. Soft points (W, A, noon, C − 3 h,
- * C − 1 h, R_day − 5 h, the eager start, V, R_day − 1 h, R_day, Maghrib on Fridays) only change the
+ * C − 1 h, R_day − 5 h, the eager start, V, 20:00, R_day − 1 h, R_day, Maghrib on Fridays) only change the
  * level, the sky or a note, so each may move onto a notification within 10 minutes. No point counts
  * hours (D-60).
  */
@@ -249,7 +250,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     const maghrib = maghribOf(date) ?? clock.at(date, KAHF_FALLBACK_END);
     const { hard, soft } = changePoints(times, clock.at(date, 12 * 60), friday, maghrib);
     hardPoints.push(clock.at(date, 0).getTime(), ...hard);
-    softPoints.push(...soft);
+    softPoints.push(...soft, clock.at(date, WIDGET_NIGHT_MINUTES).getTime());
   }
   // Review due later today and a waiting Later reminder change the entry at their own time.
   if (input.plan.moreDueAt) hardPoints.push(input.plan.moreDueAt.getTime());

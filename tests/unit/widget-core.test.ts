@@ -838,7 +838,8 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
 
     const forEntry = /fun forEntry[\s\S]*?else -> openDay\(entry\)/.exec(zaytKt)![0];
     const openDay = /private fun openDay[\s\S]*?\n    }\n/.exec(zaytKt)![0];
-    expect([[...forEntry.matchAll(/"(\w+)"/g)].map((m) => m[1]), "begin", "fresh_start", "open_day", "open_evening", "make_up", "earn_back_open"].flat().sort()).toEqual(
+    const stateLabels = forEntry.split("\n").map((line) => line.split("->")[0]).join(" ");
+    expect([[...stateLabels.matchAll(/"(\w+)"/g)].map((m) => m[1]), "begin", "open_day", "open_evening", "make_up", "earn_back_open"].flat().sort()).toEqual(
       [...WIDGET_STATES].sort(),
     );
     for (const level of WIDGET_LEVELS.filter((l) => l !== "none" && l !== "calm")) expect([level, openDay.includes(`"${level}" ->`)]).toEqual([level, true]);

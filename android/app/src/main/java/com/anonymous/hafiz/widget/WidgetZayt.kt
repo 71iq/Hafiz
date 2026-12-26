@@ -25,7 +25,10 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   MILESTONE(R.drawable.hafiz_zayt_milestone, R.id.zayt_layer_milestone),
   TURN(R.drawable.hafiz_zayt_milestone, R.id.zayt_layer_turn),
   // A grace-stake evening stays eager in its last hour, still (engagement 4.3, P-09).
-  EAGER_STILL(R.drawable.hafiz_zayt_eager, R.id.zayt_layer_eager_still);
+  EAGER_STILL(R.drawable.hafiz_zayt_eager, R.id.zayt_layer_eager_still),
+  IDLE_WARM(R.drawable.hafiz_zayt_warm, R.id.zayt_layer_idle_warm),
+  GLOW(R.drawable.hafiz_zayt_glow, R.id.zayt_layer_glow),
+  BOUNCE_UP(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up);
 
   val celebration: WidgetZayt?
     get() = when (this) {
@@ -55,8 +58,10 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
      * the set, and the pose picks the variant here; a night halo draws the same figure.
      */
     fun forEntry(entry: WidgetEntry): WidgetZayt = when (entry.state) {
-      "welcome" -> WELCOME
-      "done", "earn_back_done", "safe" -> DONE
+      "welcome", "fresh_start" -> WELCOME
+      // Filling the month ring keeps the done state and changes only the pose.
+      "done" -> if (entry.pose == "milestone") MILESTONE else DONE
+      "earn_back_done", "safe" -> DONE
       "milestone" -> MILESTONE
       "rest" -> REST
       "day_off" -> DAY_OFF
@@ -71,10 +76,22 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
           "antsy" -> READY_SET
           else -> EAGER_STILL
         }
-        "eager" -> if (pose == "lean_in") LEAN_IN else EAGER
-        "steady" -> if (pose == "wave" || pose == "open") WARM_WAVE else WARM
+        "eager" -> when (pose) {
+          "lean_in" -> LEAN_IN
+          "bounce_up" -> BOUNCE_UP
+          else -> EAGER
+        }
+        "steady" -> when (pose) {
+          "wave", "open" -> WARM_WAVE
+          "glow" -> GLOW
+          else -> WARM
+        }
         "rest" -> REST
-        else -> if (pose == "wave") IDLE_WAVE else IDLE
+        else -> when (pose) {
+          "wave" -> IDLE_WAVE
+          "warm" -> IDLE_WARM
+          else -> IDLE
+        }
       }
     }
   }

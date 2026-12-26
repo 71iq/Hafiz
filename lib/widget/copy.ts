@@ -149,6 +149,8 @@ type Language = "en" | "ar";
 
 const HOUR = 3_600_000;
 const NOON = 12 * 60;
+/** Begin and completed days switch skies by 20:00 even when the evening cue comes later. */
+export const WIDGET_NIGHT_MINUTES = 20 * 60;
 
 /**
  * A stable pick among `count` options for this date and key, so every refresh agrees. FNV-1a with a
@@ -279,11 +281,13 @@ function widgetArt(
   stakeKind: "streakStake" | "graceStake" | null,
 ): readonly [WidgetScene, WidgetPoseSet] {
   const dark = at.getTime() >= darkAt(times);
+  const night = dark || clock.minutesOf(at) >= WIDGET_NIGHT_MINUTES;
   switch (state) {
     case "begin":
-    case "fresh_start":
     case "earn_back_open":
-      return [calmSky(at, clock, times), state === "fresh_start" ? "welcome" : "calm"];
+      return [state === "begin" && night ? "night" : calmSky(at, clock, times), level === "steady" ? "warm" : "calm"];
+    case "fresh_start":
+      return [calmSky(at, clock, times), "welcome"];
     case "make_up":
       if (level === "last") return ["dawn_rose", "ready"];
       if (level === "eager") return ["dawn_rose", "eager"];
@@ -306,7 +310,7 @@ function widgetArt(
     case "earn_back_done":
     case "done":
     case "safe":
-      return [dark ? "radiant_night" : "radiant", "done"];
+      return [night ? "radiant_night" : "radiant", "done"];
     case "welcome":
       return ["sunrise", "welcome"];
     case "milestone":

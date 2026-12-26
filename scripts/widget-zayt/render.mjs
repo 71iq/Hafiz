@@ -21,6 +21,7 @@ const idle = {
 const grin = { mouth: "M63,127 Q70,130 77,127 Q74,137 68,134 Q65,133 63,127Z", mouthFill: "#854927" };
 const rest = { ...idle, height: 0.85, eyes: 0.82, feet: seatedFeet };
 const idleWave = { ...idle, arm: 70, lean: -2 };
+const warm = { ...idle, arm: 12, rightArm: -10, ...grin };
 const poses = {
   idle,
   idle_blink: { ...idle, eyes: 0.16 },
@@ -31,7 +32,11 @@ const poses = {
   warm_wave: { ...idleWave, rightArm: -12, ...grin },
   lean_in: { ...idle, arm: 18, rightArm: -44, lean: 6, ...grin },
   ready_set: { ...idle, arm: 52, rightArm: -8, lean: -5, height: 0.9, gaze: -2, ...grin },
-  warm: { ...idle, arm: 12, rightArm: -10, ...grin },
+  warm,
+  warm_blink: { ...warm, eyes: 0.16 },
+  warm_glance: { ...warm, gaze: 2.7 },
+  glow: { ...warm, arm: 24, rightArm: -24, shine: 0.84 },
+  bounce_up: { ...idle, arm: 68, rightArm: -68, height: 0.9, eyes: 0.16, ...grin },
   eager: { ...idle, arm: 36, rightArm: -32, lean: -2, ...grin },
   ready: { ...idle, arm: 31, rightArm: -24, height: 0.94, lean: 4, gaze: 2, ...grin },
   welcome: { ...idle, arm: 91, rightArm: -8, ...grin },
@@ -70,6 +75,7 @@ const idleFrames = (pose) => [
 for (const [name, frames] of Object.entries({
   idle_loop: idleFrames("idle"),
   idle_wave_loop: idleFrames("idle_wave"),
+  idle_warm_loop: idleFrames("warm"),
   rest_loop: [
     ["rest", 3800],
     ["rest_blink", 220],
@@ -346,6 +352,8 @@ clips.milestone_loop = { pose: "milestone", duration: QUIET, loop: true, tracks:
 clips.hop = { ...clips.hop, then: quiet(false) };
 clips.turn = { ...clips.turn, then: quiet(false) };
 clips.warm_wave_loop = { ...clips.warm_loop, pose: "warm_wave" };
+clips.glow_loop = { ...clips.warm_loop, pose: "glow" };
+clips.bounce_up_loop = { ...clips.eager_loop, pose: "bounce_up" };
 clips.lean_in_loop = { ...clips.eager_loop, pose: "lean_in" };
 for (const [name, { pose, duration, loop, tracks, then = [] }] of Object.entries(clips)) {
   // Android binds each named group or path in the vector to one or more property animators. A clip's
