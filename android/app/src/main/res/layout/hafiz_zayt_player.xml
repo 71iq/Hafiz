@@ -39,4 +39,7 @@
     <ProgressBar android:id="@+id/zayt_layer_wistful" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_wistful_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_startled" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_startled_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_flustered" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_flustered_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_hop_proud" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_hop_proud"/>
+    <ProgressBar android:id="@+id/zayt_layer_hop_cherish" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_hop_cherish"/>
+    <ProgressBar android:id="@+id/zayt_layer_hop_beaming" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_hop_beaming"/>
 </ViewFlipper>

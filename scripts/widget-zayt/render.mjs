@@ -122,6 +122,7 @@ for (const name of ["warm", "warm_wave", "glow", "eager", "lean_in", "bounce_up"
   clip(name + "_loop", [[frame(name), eager ? 1880 : 2750], ...arc, ...(eager ? [[frame(name), 145], ...arc] : [])]);
 }
 
+const sharedHop = [];
 // The same clips serve as the tail of a one-shot. WidgetWork restores the normal
 // idle loop after 12 seconds, so neither a hop nor a spin repeats with each breath.
 for (const name of ["done", "milestone"]) {
@@ -155,6 +156,9 @@ for (const name of ["done", "milestone"]) {
     pose.burst = p.burst;
     action.push([register(event + "_" + i, pose, 145), Math.round((1000 * length) / n)]);
   }
+  // Share flight through the landing, then use the selected idle rather than
+  // spending the rest of the one-shot in the generic hand-on-heart pose.
+  if (!spin) sharedHop.push(...action.slice(1, -3));
   clip(event, [...action, ...breath, ...breath, [frame(name), 1000]], true);
 }
 
@@ -198,13 +202,17 @@ for (const name of reactions) {
   // Keep the tilted foot inside the compact frame's lower guard row.
   if (name === "wistful") pose.root[1] += 0.025;
   const gesture = register(name + "_gesture", pose, 125);
-  clip(name + "_loop", [
+  const idle = [
     [frame(name), urgent ? 1840 : 2390],
     [gesture, urgent ? 360 : 540],
     [frame(name), urgent ? 780 : 1610],
     [blink(name), 150],
     [frame(name), urgent ? 1240 : 2150],
-  ]);
+  ];
+  clip(name + "_loop", idle);
+  if (["proud", "cherish", "beaming"].includes(name)) {
+    clip("hop_" + name, [[frame(name), 70], ...sharedHop, ...idle, ...idle, [frame(name), 1000]], true);
+  }
 }
 const prefix = "hafiz_zayt_";
 const target = path.join(androidRes, "drawable-nodpi");

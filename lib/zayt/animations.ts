@@ -43,6 +43,13 @@ export function zaytPoseStill(tier: "S" | "M", pose: ZaytPose, theme: ZaytTheme 
   return assetFor(available[pose] ?? STILLS.S[pose], theme);
 }
 
+const firstWeekPosters: Partial<Record<number, number>> = {
+  1: require("../../assets/zayt/S/first_week_1.webp") as number,
+  4: require("../../assets/zayt/S/first_week_4.webp") as number,
+  5: require("../../assets/zayt/S/first_week_5.webp") as number,
+  6: require("../../assets/zayt/S/first_week_6.webp") as number,
+};
+
 /**
  * The poster for a request: a pose's still, or a moment's poster, which conveys the event where
  * the surface cannot play it (reduced motion, iOS, a missing player, a moment already shown).
@@ -54,6 +61,8 @@ export function zaytPoster(
   firstWeekDay?: number,
 ): number {
   if (isZaytPose(animation)) return zaytPoseStill(tier, animation, theme);
+  const gesture = animation === "A20" && firstWeekDay ? firstWeekPosters[firstWeekDay] : undefined;
+  if (gesture !== undefined) return gesture;
   const first = firstWeekPose(animation, firstWeekDay);
   if (first) return zaytPoseStill(tier, first, theme);
   const posters: Partial<Record<ZaytMoment, Asset>> = POSTERS[tier];

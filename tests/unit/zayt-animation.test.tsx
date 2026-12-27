@@ -170,6 +170,10 @@ describe("session-end Zayt priority (5.4) & render catalog (INT-02)", () => {
       }
     }
 
+    const firstWeek = [1, 2, 3, 4, 5, 6, 7].map((day) =>
+      zaytPoster("S", day === 3 || day === 7 ? "A07" : "A20", "beige", day),
+    );
+    expect(new Set(firstWeek).size).toBe(7);
     const veteran = { tier: "S", animation: "warm", lifetimeTier: 3 } as const;
     expect(zaytPlayback(veteran, "light", "hello", 1).source).toBe(files[performances.S.G03.light]);
     expect(zaytPlayback({ ...veteran, lifetimeTier: 0 }, "light", "hello", 1).source).toBe(files[performances.S.A17b.light]);

@@ -28,7 +28,8 @@ class WidgetZaytTest {
     for (pose in listOf("proud", "beaming", "cherish")) {
       val reaction = art("done", "none", pose)
       assertEquals(pose.uppercase(), reaction.name)
-      assertEquals(WidgetZayt.HOP, reaction.celebration)
+      assertEquals("HOP_" + reaction.name, reaction.celebration?.name)
+      assertEquals(reaction.still, reaction.celebration?.still)
       assertEquals(WidgetZayt.DONE, art("safe", "none", pose))
     }
   }

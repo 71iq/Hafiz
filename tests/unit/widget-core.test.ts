@@ -881,10 +881,15 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
         playerFrames.add(frame);
         expect(Number(ms)).toBeGreaterThanOrEqual(50);
       }
-      const once = ["hafiz_zayt_wave", "hafiz_zayt_turn", "hafiz_zayt_hop"].includes(layer);
+      const hop = layer === "hafiz_zayt_hop" || layer.startsWith("hafiz_zayt_hop_");
+      const once = hop || ["hafiz_zayt_wave", "hafiz_zayt_turn"].includes(layer);
       expect(xml).toContain(`android:oneshot="${once}"`);
       if (once) expect(frames[frames.length - 1][1]).toBe(first);
-      if (layer === "hafiz_zayt_turn" || layer === "hafiz_zayt_hop") {
+      if (layer.startsWith("hafiz_zayt_hop_")) {
+        expect(frames.some(([, frame]) => frame.startsWith("hafiz_zayt_done_"))).toBe(false);
+        expect(frames.filter(([, frame]) => frame === first).length).toBeGreaterThan(2);
+      }
+      if (layer === "hafiz_zayt_turn" || hop) {
         expect(frames.filter(([, frame]) => frame.endsWith("_blink"))).toHaveLength(2);
         expect(frames.reduce((ms, frame) => ms + Number(frame[2]), 0)).toBeGreaterThanOrEqual(12000);
       }

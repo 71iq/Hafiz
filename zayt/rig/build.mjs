@@ -228,6 +228,9 @@ await camera(
         }
       }
     }
+    // Preserve the key gesture when the player is unavailable or the action has
+    // already played. Days 2, 3 and 7 have dedicated poses in the regular catalog.
+    const firstWeekFrames = { 1: 24, 4: 24, 5: 21, 6: 22 };
     const byLighting = new Map();
     for (const job of [...events, ...greetings]) {
       const key = [job.id, job.tier, job.level, lightRig(job.variant)].join("-");
@@ -243,6 +246,11 @@ await camera(
             await capture(job.size, poses[i], { variant: job.variant }, null, file);
             samples.push(file);
           }
+        }
+        if (job.id === "A20" && firstWeekFrames[job.level] && lightRig(job.variant) === "light") {
+          await sharp(samples[firstWeekFrames[job.level]])
+            .webp({ lossless: true })
+            .toFile(path.join(appAssets, "S", "first_week_" + job.level + ".webp"));
         }
         const otherTier = job.tier === "M" ? "S" : "M";
         const other = [...samples];

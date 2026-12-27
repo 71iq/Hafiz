@@ -41,11 +41,17 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   BEAMING(R.drawable.hafiz_zayt_beaming, R.id.zayt_layer_beaming),
   WISTFUL(R.drawable.hafiz_zayt_wistful, R.id.zayt_layer_wistful),
   STARTLED(R.drawable.hafiz_zayt_startled, R.id.zayt_layer_startled),
-  FLUSTERED(R.drawable.hafiz_zayt_flustered, R.id.zayt_layer_flustered);
+  FLUSTERED(R.drawable.hafiz_zayt_flustered, R.id.zayt_layer_flustered),
+  HOP_PROUD(R.drawable.hafiz_zayt_proud, R.id.zayt_layer_hop_proud),
+  HOP_CHERISH(R.drawable.hafiz_zayt_cherish, R.id.zayt_layer_hop_cherish),
+  HOP_BEAMING(R.drawable.hafiz_zayt_beaming, R.id.zayt_layer_hop_beaming);
 
   val celebration: WidgetZayt?
     get() = when (this) {
-      DONE, PROUD, CHERISH, BEAMING -> HOP
+      DONE -> HOP
+      PROUD -> HOP_PROUD
+      CHERISH -> HOP_CHERISH
+      BEAMING -> HOP_BEAMING
       MILESTONE -> TURN
       else -> null
     }
