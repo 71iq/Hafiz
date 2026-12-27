@@ -57,6 +57,9 @@ export function rest() {
       browHeight: 0,
       browTilt: 0,
       mouthCurve: 0.45,
+      smile: 1,
+      roundMouth: 0,
+      tremble: 0,
       blush: 0.5,
       highlight: 1,
     },
@@ -235,6 +238,77 @@ export function stillPose(name) {
   const p = rest();
   switch (name) {
     case "rest":
+      break;
+    case "attentive":
+      p.face.smile = 0.06;
+      p.face.eyeY = 0.025;
+      p.face.browHeight = 0.038;
+      p.face.gaze = -0.035;
+      p.lean = 2.5 * rad;
+      p.twig = -8;
+      break;
+    case "focused":
+      p.face.smile = 0;
+      p.face.browTilt = 0.047;
+      p.face.eyeOpen = 0.89;
+      p.face.gaze = 0.042;
+      p.lean = -4 * rad;
+      p.leaf = 12;
+      p.kick[1] = 0.31;
+      openArms(p, 42, 65, 0.84);
+      break;
+    case "sleepy":
+      Object.assign(p, stillPose("sit"));
+      p.face.eyeOpen = 0.53;
+      p.face.browHeight = -0.056;
+      p.face.smile = 0.43;
+      p.face.eyeY = -0.035;
+      p.twig = -16;
+      p.leafFollower = 12;
+      break;
+    case "content":
+      openArms(p, 47, 45, 0.78);
+      p.face.eyeArc = 1;
+      p.face.blush = 0.85;
+      p.face.mouthCurve = 1.07;
+      p.glow = 0.37;
+      p.leaf = 6;
+      break;
+    case "worried":
+      p.face.smile = -1.18;
+      p.face.browTilt = -0.079;
+      p.face.browHeight = -0.022;
+      p.face.eyeY = -0.027;
+      p.face.blush = 0.12;
+      p.twig = -12;
+      p.leafFollower = 6;
+      p.lean = 2 * rad;
+      break;
+    case "anxious":
+      p.face.smile = -0.26;
+      p.face.tremble = 1;
+      p.face.browTilt = -0.112;
+      p.face.eyeOpen = 1.07;
+      p.face.blush = 0.02;
+      p.face.gaze = -0.056;
+      p.twig = -18;
+      p.leafFollower = 13;
+      p.lean = 4 * rad;
+      p.kick[0] = 0.27;
+      openArms(p, 54, 60, 0.9);
+      break;
+    case "panicked":
+      p.face.smile = 0;
+      p.face.roundMouth = 1;
+      p.face.browTilt = -0.063;
+      p.face.browHeight = 0.118;
+      p.face.eyeOpen = 1.15;
+      p.face.blush = 0.08;
+      p.twig = 11;
+      p.leaf = 8;
+      p.leafFollower = -21;
+      p.kick = [0.32, 0.07];
+      openArms(p, 89, 86, 0.9);
       break;
     case "wave":
       openArms(p, 139, 46, 1);
@@ -638,7 +712,7 @@ export function idlePose(name, t) {
   const p = stillPose(name);
   const breath = Math.sin((pi * t) / 4) ** 2;
   const look = accent(t, 0.47, 0.78, 1.34, 1.92);
-  const sit = name === "sit";
+  const sit = name === "sit" || name === "sleepy";
   const curious = name === "eager" || name === "wave";
   stretch(p, (sit ? 0.019 : 0.032) * breath);
   foliage(p, t, (s) => 9 * accent(s, 0, 1.46, 1.55, 3.8) - 11 * accent(s, 0.35, 0.81, 0.86, 1.37));
@@ -648,7 +722,9 @@ export function idlePose(name, t) {
     p.face.eyeY += (sit ? -0.034 : 0.042) * look;
     p.spin += (sit ? -0.047 : 0.105) * accent(t, 0.64, 1, 1.42, 2.3);
     p.lean -= rad * (curious ? 2.4 : 1.6) * look;
+    const open = p.face.eyeOpen;
     blink(p, t, 2.59, sit ? 0.31 : 0.054);
+    p.face.eyeOpen *= open;
   } else {
     p.glow += 0.11 * breath;
     p.face.eyeArc *= 1 - accent(t, 0.69, 0.98, 2.41, 2.73);

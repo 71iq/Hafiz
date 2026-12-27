@@ -83,7 +83,7 @@
                     android:scaleType="fitCenter"
                     android:visibility="gone"
                     android:importantForAccessibility="no"/>
-                <!-- Wraps the still exactly, so the vector player gets the same box. FrameLayout
+                <!-- Wraps the still exactly, so the frame player gets the same box. FrameLayout
                      measures match_parent children again at its final size only when it has two or more, so the
                      empty widget_motion_pair is what stretches the player to the still. -->
                 <FrameLayout

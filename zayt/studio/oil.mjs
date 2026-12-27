@@ -50,6 +50,9 @@ export function oilMaterial(body, reflection) {
       browHeight: 0,
       browTilt: 0,
       mouthCurve: 0,
+      smile: 1,
+      roundMouth: 0,
+      tremble: 0,
       blush: 0.5,
       highlight: 1,
       glow: 0,
@@ -72,7 +75,7 @@ export function oilMaterial(body, reflection) {
     fragmentShader: `precision highp float;
     varying vec3 p; varying vec3 n;
     uniform sampler2D reflection; uniform vec3 oil;
-    uniform float body,joy,eyeArc,wink,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,mouthCurve,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
+    uniform float body,joy,eyeArc,wink,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,mouthCurve,smile,roundMouth,tremble,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
     float bell(vec2 v){return exp(-dot(v,v));}
     float ink(float distance){float aa=max(fwidth(distance)*.60,.0006);return 1.-smoothstep(-aa,aa,distance);}
     void main(){
@@ -148,7 +151,7 @@ export function oilMaterial(body, reflection) {
           float dots=min(length(freckles-vec2(.073,.02))-.024,length(freckles-vec2(-.011,-.011))-.017);
           c=mix(c,vec3(1.,.86,.60),.83*ink(dots));
           vec2 eye=vec2(abs(p.x-gaze)-.407,p.y-1.25-eyeY);
-          float rad=.192*eyeScale;
+          float rad=.192*eyeScale*(1.+.10*roundMouth);
           float arc=max(eyeArc,step(0.,p.x)*wink);
           float ey=rad*(.115+.885*eyeOpen); vec2 uv=eye/vec2(rad,ey*1.118);
           float eyeMask=ink((length(uv)-1.)*min(rad,ey));
@@ -170,6 +173,12 @@ export function oilMaterial(body, reflection) {
             iris=mix(iris,vec3(.16,.073,.048),arc);
             glint*=1.-arc;
           }
+          if(roundMouth>0. || tremble>0.){
+            float white=ink((length(uv)-1.)*min(rad,ey));
+            float wide=roundMouth+.42*tremble;
+            c=mix(c,vec3(1.,.967,.861),white*wide*(1.-arc)*smoothstep(.18,.72,eyeOpen));
+            eyeMask=mix(eyeMask,ink((length(uv)-.68)*min(rad,ey)),wide*(1.-arc)*smoothstep(.18,.72,eyeOpen));
+          }
           c=mix(c,mix(iris,vec3(1.,.995,.98),glint*highlight),eyeMask);
           float bx=(abs(p.x-gaze*.35)-.455)/.128;
           float by=1.586+browHeight+.04*(1.-bx*bx)-.019*bx+browTilt*bx;
@@ -177,11 +186,17 @@ export function oilMaterial(body, reflection) {
           c=mix(c,vec3(.34,.122,.023),brow);
           float halfWidth=.135+.036*mouthCurve+.055*joy;
           float x=clamp(p.x/halfWidth,-1.,1.);
-          float top=1.024+(.062+.009*mouthCurve-.045*joy)*x*x;
+          float top=1.024+(.062+.009*mouthCurve-.045*joy)*smile*x*x;
+          top+=.029*tremble*sin(7.8*x);
           float bottom=top-.204*joy*(1.-x*x);
           float opening=length(vec2(p.x-halfWidth*x,p.y-clamp(p.y,bottom,top)));
           float mouth=ink(opening-(.026-.009*joy));
           float tongue=ink(length(vec2(p.x*.77,p.y-.765))-.151)*smoothstep(.53,.97,joy);
+          if(roundMouth>0.){
+            vec2 o=(p.xy-vec2(0.,.947))/vec2(.107,.131);
+            mouth=mix(mouth,ink((length(o)-1.)*.107),roundMouth);
+            tongue+=roundMouth*ink((length(o-vec2(0.,-1.08))-.65)*.107);
+          }
           c=mix(c,mix(vec3(.202,.066,.047),vec3(1.,.402,.34),tongue),mouth);
         }
       }

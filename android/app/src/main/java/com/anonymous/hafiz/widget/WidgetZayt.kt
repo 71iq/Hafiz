@@ -6,7 +6,7 @@ import com.anonymous.hafiz.R
 
 /**
  * The artwork for a timeline entry. Ordinals select the corresponding child of hafiz_zayt_player.
- * The same vector sizes the player, supplies reduced motion and opens and closes each motion clip.
+ * The full-size render sizes the player and covers reduced motion. The launcher uses compact frames.
  */
 internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   IDLE(R.drawable.hafiz_zayt_idle, R.id.zayt_layer_idle),
@@ -31,10 +31,9 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   BOUNCE_UP(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up),
   LEAN_IN_STILL(R.drawable.hafiz_zayt_lean_in, R.id.zayt_layer_lean_in_still),
   BOUNCE_UP_STILL(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up_still),
-  // The studio's first loop frame doubles as the reduced-motion still.
-  WORRIED(R.drawable.hafiz_widget_zayt_worried_loop_00, R.id.zayt_layer_worried),
-  ANXIOUS(R.drawable.hafiz_widget_zayt_anxious_loop_00, R.id.zayt_layer_anxious),
-  PANICKED(R.drawable.hafiz_widget_zayt_panicked_loop_00, R.id.zayt_layer_panicked);
+  WORRIED(R.drawable.hafiz_zayt_worried, R.id.zayt_layer_worried),
+  ANXIOUS(R.drawable.hafiz_zayt_anxious, R.id.zayt_layer_anxious),
+  PANICKED(R.drawable.hafiz_zayt_panicked, R.id.zayt_layer_panicked);
 
   val celebration: WidgetZayt?
     get() = when (this) {
@@ -59,8 +58,8 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
 
   companion object {
     /**
-     * Engagement 4.2 to 4.4: the state picks the set and the level its motion. Deadline expressions use the original
-     * studio loops, while the ordinary last-hour poses stay still. JavaScript names the day's pose inside
+     * Engagement 4.2 to 4.4: the state picks the set and the level its motion. Deadline expressions follow the same
+     * 3D model, while the ordinary last-hour poses stay still. JavaScript names the day's pose inside
      * the set, and the pose picks the variant here; a night halo draws the same figure.
      */
     fun forEntry(entry: WidgetEntry): WidgetZayt = when (entry.state) {

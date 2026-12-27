@@ -11,7 +11,7 @@ node zayt/studio/catalog.mjs --registry-only
 node scripts/widget-zayt/render.mjs
 ```
 
-The rig builder samples the model directly at 24 fps for actions and 12 fps for resting poses. The three greetings are a wink, a bouncing bead of oil and a hand over the heart. It writes the stills, loading image, reminder icons and playback table. Each performance contains only its own trimmed textures. Keep the gallery movies out of the app import graph. The Android launcher uses the vector template in `scripts/widget-zayt` and separate deadline expressions.
+The rig builder samples the model directly at 24 fps for actions and 12 fps for resting poses. The three greetings are a wink, a bouncing bead of oil and a hand over the heart. It writes the stills, loading image, reminder icons and playback table. Each performance contains only its own trimmed textures. Keep the gallery movies out of the app import graph. The Android launcher uses WebP frames from the same camera and model. The widget renderer writes its own `hafiz_zayt_*` stills and animation lists. The three deadline expressions keep their original timing.
 
 ## Reference gallery
 

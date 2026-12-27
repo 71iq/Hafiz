@@ -96,7 +96,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:adjustViewBounds="true"
-                    android:src="@drawable/hafiz_widget_zayt_shimmer"
+                    android:src="@drawable/hafiz_zayt_done"
                     android:maxWidth="112dp"
                     android:scaleType="fitCenter"
                     android:importantForAccessibility="no"/>
