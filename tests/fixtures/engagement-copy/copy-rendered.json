@@ -7392,19 +7392,19 @@
   "ar {\"unit\":\"fewCards\"}": "خطوة اليوم: بطاقات قليلة"
  },
  "w.graceStake": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "Save a grace day · 1 page",
+  "en {\"unit\":\"pages\",\"pages\":1}": "Save grace · 1 page",
   "ar {\"unit\":\"pages\",\"pages\":1}": "يوم السماح · صفحة واحدة",
-  "en {\"unit\":\"pages\",\"pages\":2}": "Save a grace day · 2 pages",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Save grace · 2 pages",
   "ar {\"unit\":\"pages\",\"pages\":2}": "يوم السماح · صفحتان",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "Save a grace day · half a page",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Save grace · half a page",
   "ar {\"unit\":\"pages\",\"pages\":0.5}": "يوم السماح · نصف صفحة",
-  "en {\"unit\":\"lessThanPage\"}": "Save a grace day · less than a page",
+  "en {\"unit\":\"lessThanPage\"}": "Save grace · less than a page",
   "ar {\"unit\":\"lessThanPage\"}": "يوم السماح · أقل من صفحة",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "Save a grace day · 10 minutes",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Save grace · 10 minutes",
   "ar {\"unit\":\"minutes\",\"minutes\":10}": "يوم السماح · ١٠ دقائق",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "Save a grace day · 3 new lines",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Save grace · 3 new lines",
   "ar {\"unit\":\"newLines\",\"lines\":3}": "يوم السماح · ٣ أسطر جديدة",
-  "en {\"unit\":\"fewCards\"}": "Save a grace day · a few cards",
+  "en {\"unit\":\"fewCards\"}": "Save grace · a few cards",
   "ar {\"unit\":\"fewCards\"}": "يوم السماح · بطاقات قليلة"
  },
  "w.graceStake.short": {
@@ -7448,19 +7448,19 @@
   "ar {\"unit\":\"fewCards\"}": "الليلة: بطاقات قليلة"
  },
  "w.antsy": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "For your streak · 1 page",
+  "en {\"unit\":\"pages\",\"pages\":1}": "Streak · 1 page",
   "ar {\"unit\":\"pages\",\"pages\":1}": "صفحة واحدة وتستمر سلسلتك",
-  "en {\"unit\":\"pages\",\"pages\":2}": "For your streak · 2 pages",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Streak · 2 pages",
   "ar {\"unit\":\"pages\",\"pages\":2}": "صفحتان وتستمر سلسلتك",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "For your streak · half a page",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Streak · half a page",
   "ar {\"unit\":\"pages\",\"pages\":0.5}": "نصف صفحة وتستمر سلسلتك",
-  "en {\"unit\":\"lessThanPage\"}": "For your streak · less than a page",
+  "en {\"unit\":\"lessThanPage\"}": "Streak · less than a page",
   "ar {\"unit\":\"lessThanPage\"}": "أقل من صفحة وتستمر سلسلتك",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "For your streak · 10 minutes",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Streak · 10 minutes",
   "ar {\"unit\":\"minutes\",\"minutes\":10}": "١٠ دقائق وتستمر سلسلتك",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "For your streak · 3 new lines",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Streak · 3 new lines",
   "ar {\"unit\":\"newLines\",\"lines\":3}": "٣ أسطر جديدة وتستمر سلسلتك",
-  "en {\"unit\":\"fewCards\"}": "For your streak · a few cards",
+  "en {\"unit\":\"fewCards\"}": "Streak · a few cards",
   "ar {\"unit\":\"fewCards\"}": "بطاقات قليلة وتستمر سلسلتك"
  },
  "w.antsy2": {

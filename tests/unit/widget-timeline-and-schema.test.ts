@@ -33,7 +33,7 @@ import {
 } from "../jest/widget-input";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
-const VALID_FIXTURE = path.join(FIXTURES, "timeline-v5-valid.json");
+const VALID_FIXTURE = path.join(FIXTURES, "timeline-v6-valid.json");
 const MINUTE = 60_000;
 
 const fixtures = loadFixtures();
@@ -85,7 +85,7 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
     expect(accepts(valid())).toBe(true);
     expect(JSON.parse(serializeWidgetTimeline(valid()))).toEqual(valid());
 
-    expect(timeline).toMatchObject({ version: 5, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
+    expect(timeline).toMatchObject({ version: 6, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
     const today = entriesOn(timeline, D).map((e) => [e.state, e.level]);
     expect(today[0]).toEqual(["open_day", "calm"]);
     expect(today).toContainEqual(["open_day", "steady"]);
@@ -98,7 +98,8 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
     ["version 2", (t) => Object.assign(t, { version: 2 })],
     ["version 3", (t) => Object.assign(t, { version: 3 })],
     ["version 4", (t) => Object.assign(t, { version: 4 })],
-    ["version 6", (t) => Object.assign(t, { version: 6 })],
+    ["version 5 may show a deadline face to a child", (t) => Object.assign(t, { version: 5 })],
+    ["version 7", (t) => Object.assign(t, { version: 7 })],
     ["a month ring past 100", (t) => Object.assign(t.entries[0], { month: { label: "This month: 1 of 2", short: "1 of 2", percent: 101 } })],
     ["a month ring with an unknown key", (t) => Object.assign(t.entries[0], { month: { label: "This month: 1 of 2", short: "1 of 2", percent: 50, extra: 1 } })],
     ["an unknown top-level key", (t) => Object.assign(t, { extra: true })],

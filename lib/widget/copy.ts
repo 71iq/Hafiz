@@ -831,7 +831,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     "path.short": pathShort,
   };
   const morning = clock.minutesOf(at) < NOON;
-  // Use existing launcher layers so installed widgets need no schema upgrade.
+  // Reuse the launcher layers for the two calm performances.
   // An open morning stretches, then the afternoon tilts into a one-handed wave.
   const dayPose = state === "open_day" && poseSet === "calm" ? (morning ? "rest" : "wave") : null;
   const lineOptions = {
