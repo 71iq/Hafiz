@@ -1,6 +1,21 @@
 # Zayt render studio
 
-Open the [offline gallery](../animations/gallery.html) to try a performance at its app size, compare the widget art across themes, or hear the two practice cues. The S, M and L slots are 56, 112 and 160 pt. A clip starts and ends on A01. The event poster can show a wave, a seated pose or another recognizable moment when animation is disabled.
+## App performances
+
+The app plays the 3D model as local Rive files. After studio setup, use a separate tool directory for the writer and an empty scratch directory for its frames.
+
+```sh
+npm install --prefix "$HOME/.cache/hafiz-rive-author" --ignore-scripts --no-save rive-mcp-server@0.12.0
+node zayt/rig/build.mjs "$HOME/.cache/hafiz-rive-author" "$HOME/.cache/hafiz-zayt-studio/rig-frames"
+node zayt/studio/catalog.mjs --registry-only
+node scripts/widget-zayt/render.mjs
+```
+
+The rig builder samples the model directly at 24 fps for actions and 12 fps for resting poses. The three greetings are a wink, a bouncing bead of oil and a hand over the heart. It writes the stills, loading image, reminder icons and playback table. Each performance contains only its own trimmed textures. Keep the gallery movies out of the app import graph. The Android launcher uses the vector template in `scripts/widget-zayt` and separate deadline expressions.
+
+## Reference gallery
+
+The checked-in WebP movies and contact sheets document the earlier v5 model. Open the [offline gallery](../animations/gallery.html) to try a performance at its app size, compare the widget art across themes, or hear the two practice cues. The S, M and L slots are 56, 112 and 160 pt. A clip starts and ends on A01. The event poster can show a wave, a seated pose or another recognizable moment when animation is disabled.
 
 ## Rebuild
 
@@ -40,8 +55,8 @@ Select an ID to rebuild all of its exports, for example `node zayt/studio/render
 
 The [rig pose table](../animations/rig-poses.json) contains joint anchors, channel units, named poses, and frame-indexed tracks for every performance. Missing tracks take their rest value. Use shortest-arc interpolation for rotation. The twelve transition tracks identify the exact source and destination frame inside their rest endpoints so a rig already in either state can use the middle of the transition.
 
-## App and Android exports
+## Gallery and Android exports
 
-`catalog.mjs` copies the motion into `assets/zayt`, preserves the earlier require paths and generates the literal Metro catalog in `lib/zayt/assets.ts`. `zaytClip` accepts the effective theme or the existing dark-mode boolean. A20 takes an optional day from 1 through 6. `zaytGrowth` returns a tier's trick ID and Home prop. Session selection and replay are owned by the app.
+For a full gallery rebuild, `catalog.mjs` copies the motion into `assets/zayt`, preserves the earlier require paths and generates the literal Metro catalog in `lib/zayt/assets.ts` and the app registry in `lib/zayt/stills.ts`. `zaytClip` in `lib/zayt/gallery.ts` accepts the effective theme or the existing dark-mode boolean. A20 takes an optional day from 1 through 6. `zaytGrowth` returns a tier's trick ID and Home prop. Session selection and replay are owned by the app.
 
 `art.mjs` writes the 600 × 720 widget stills, launcher fallback frames, month mark, tier props and five 192 × 192 notification icons into `android/app/src/main/res/drawable-nodpi`. Historic widget identifiers resolve to cheerful poses for saved timelines. Android's two mono SoundPool sources live in `res/raw`. The [art index](../animations/art.json) maps each still and prop to its files.

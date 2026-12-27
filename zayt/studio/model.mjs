@@ -8,26 +8,26 @@ function oilDrop() {
   const segments = [
     [
       [0, 0.185],
-      [0.51, 0.178],
-      [0.853, 0.405],
-      [0.863, 1.09],
+      [0.56, 0.178],
+      [0.98, 0.442],
+      [0.98, 1.12],
     ],
     [
-      [0.863, 1.09],
-      [0.879, 1.7],
-      [0.482, 2.095],
-      [0.248, 2.39],
+      [0.98, 1.12],
+      [0.98, 1.84],
+      [0.46, 2.04],
+      [0.239, 2.365],
     ],
     [
-      [0.248, 2.39],
-      [0.111, 2.57],
-      [0.046, 2.694],
-      [0.035, 2.745],
+      [0.239, 2.365],
+      [0.123, 2.535],
+      [0.077, 2.664],
+      [0.066, 2.715],
     ],
     [
-      [0.035, 2.745],
-      [0.027, 2.766],
-      [0.011, 2.771],
+      [0.066, 2.715],
+      [0.05, 2.76],
+      [0.032, 2.769],
       [0, 2.769],
     ],
   ];
@@ -62,13 +62,13 @@ function armSurface() {
   return geometry;
 }
 function shapeArm(mesh, sign, angle, heart, reach, wrist) {
-  const anchor = point([sign * 0.755, 1.006, 0.09]),
+  const anchor = point([sign * 0.846, 1.064, 0.09]),
     axis = point([sign * Math.sin(angle), -Math.cos(angle), 0.23]).normalize();
   const knots = [
     anchor,
     anchor.clone().addScaledVector(axis, 0.16),
     anchor.clone().addScaledVector(axis, 0.34 + 0.1 * reach),
-    anchor.clone().addScaledVector(axis, 0.52 + 0.175 * reach),
+    anchor.clone().addScaledVector(axis, 0.545 + 0.13 * reach),
   ];
   const wristAngle = angle + wrist;
   knots[3].x += sign * 0.27 * (Math.sin(wristAngle) - Math.sin(angle));
@@ -80,8 +80,8 @@ function shapeArm(mesh, sign, angle, heart, reach, wrist) {
   const chest = [
     [-0.715, 0.76, 0.18],
     [-0.77, 0.69, 0.46],
-    [-0.45, 0.72, 0.7],
-    [0.003, 0.84, 0.772],
+    [-0.45, 0.63, 0.82],
+    [-0.03, 0.73, 0.85],
   ];
   const curve = new THREE.CatmullRomCurve3(knots.map((v, i) => v.lerp(point(chest[i]), heart)));
   const coords = mesh.geometry.attributes.position;
@@ -91,8 +91,8 @@ function shapeArm(mesh, sign, angle, heart, reach, wrist) {
       tangent = curve.getTangentAt(u);
     const side = point([0, 0, 1]).cross(tangent).normalize(),
       front = tangent.clone().cross(side);
-    const cap = Math.min(1, ((1 - u) * curve.getLength()) / 0.099),
-      radius = (0.098 + 0.038 * (1 - u) ** 2) * Math.sqrt(Math.max(0.00001, 1 - (1 - cap) ** 2));
+    const cap = Math.min(1, ((1 - u) * curve.getLength()) / 0.155),
+      radius = (0.136 + 0.022 * Math.sin(u * Math.PI * 0.8) ** 2) * Math.sqrt(Math.max(0.00001, 1 - (1 - cap) ** 2));
     for (let col = 0; col < armSides; col++) {
       const rad = (2 * Math.PI * col) / armSides,
         v = center
@@ -126,7 +126,9 @@ function blade(length, width) {
       const midrib = Math.exp(-Math.abs(v) * 30) * shape,
         pale = Math.max(0, -v) * 0.3;
       const vein = 0.02 * Math.pow(0.5 + 0.5 * Math.cos((u - 0.16 * Math.abs(v)) * Math.PI * 28), 8) * shape;
-      const color = new THREE.Color("#687d43").lerp(new THREE.Color("#a9ac73"), midrib * 0.85 + pale + vein);
+      const color = new THREE.Color("#175837")
+        .lerp(new THREE.Color("#a0d435"), 0.06 + 0.72 * u ** 1.5 + 0.1 * v)
+        .lerp(new THREE.Color("#e3ee7b"), midrib * 0.69 + pale * 0.49 + vein);
       colors.push(color.r, color.g, color.b);
       if (row < segments && col < ribs) {
         const start = row * (ribs + 1) + col;
@@ -140,7 +142,7 @@ function blade(length, width) {
   geo.computeVertexNormals();
   return new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.57 }),
   );
 }
 function aura(scene, profile) {
@@ -235,17 +237,17 @@ export function buildRig(scene) {
   const drop = new THREE.Mesh(oilDrop(), body);
   drop.scale.z = 0.81;
   torso.add(drop);
-  const bark = new THREE.MeshStandardMaterial({ color: 0x796637, roughness: 0.94 });
+  const bark = new THREE.MeshStandardMaterial({ color: 0x70401e, roughness: 0.94 });
   sprig.position.set(0, 2.731, 0.012);
   tube(
     sprig,
     [
       [0, 0, 0],
       [-0.006, 0.084, 0],
-      [-0.055, 0.176, -0.013],
-      [-0.154, 0.268, -0.025],
+      [-0.055, 0.192, -0.013],
+      [-0.18, 0.29, -0.025],
     ],
-    0.026,
+    0.041,
     bark,
   );
   tube(
@@ -255,7 +257,7 @@ export function buildRig(scene) {
       [0.044, 0.137, -0.003],
       [0.1, 0.17, -0.014],
     ],
-    0.018,
+    0.026,
     bark,
   );
   tube(
@@ -265,15 +267,28 @@ export function buildRig(scene) {
       [0.054, 0.095, 0.018],
       [0.115, 0.086, 0.02],
     ],
-    0.016,
+    0.025,
     bark,
   );
-  const large = blade(0.735, 0.176),
-    small = blade(0.515, 0.124);
+  const large = blade(0.89, 0.377),
+    small = blade(0.66, 0.295);
   sprig.add(large, small);
   large.position.set(0.075, 0.156, -0.008);
   small.position.set(0.071, 0.092, 0.018);
   const oval = new THREE.SphereGeometry(1, 48, 32);
+  const dew = new THREE.Mesh(oval, limb);
+  // A bevel gives the little heart a moving highlight as it turns away.
+  const outline = new THREE.Shape();
+  outline.moveTo(0, -0.9);
+  outline.bezierCurveTo(-0.19, -0.72, -0.95, -0.21, -0.95, 0.35);
+  outline.bezierCurveTo(-0.95, 0.97, -0.29, 1, 0, 0.53);
+  outline.bezierCurveTo(0.29, 1, 0.95, 0.97, 0.95, 0.35);
+  outline.bezierCurveTo(0.95, -0.21, 0.19, -0.72, 0, -0.9);
+  const heart = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(outline, { depth: 0.13, bevelThickness: 0.18, bevelSize: 0.12, bevelSegments: 8 }),
+    new THREE.MeshStandardMaterial({ color: 0xff5053, roughness: 0.36 }),
+  );
+  scene.add(dew, heart);
   const feet = [-1, 1].map(() => {
     const mesh = new THREE.Mesh(oval, limb);
     root.add(mesh);
@@ -284,6 +299,23 @@ export function buildRig(scene) {
     torso.add(mesh);
     return mesh;
   });
+  // Contact stays on the floor through spins and cartwheels. It softens with altitude.
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.4, 0.25),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { altitude: { value: 0 } },
+      vertexShader: `varying vec2 pos;void main(){pos=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec2 pos;uniform float altitude;
+    void main(){
+      float a=max(0.,1.-length(pos))*max(0.,1.-length(pos));
+      gl_FragColor=vec4(.43,.21,.025,.39*a/(1.+4.*altitude));
+    }`,
+    }),
+  );
+  shadow.renderOrder = -4;
+  scene.add(shadow);
   const halo = aura(torso, drop.geometry.parameters.points);
   const previousArms = [null, null];
   const sparks = makeSparkles(scene);
@@ -317,6 +349,18 @@ export function buildRig(scene) {
     const roll = pose.roll || 0,
       scale = pose.size ?? 1,
       pivot = 1.54 * scale;
+    for (const [mesh, track] of [
+      [heart, pose.heart],
+      [dew, pose.bead],
+    ]) {
+      mesh.visible = !!track && track[2] > 0;
+      if (!mesh.visible) continue;
+      mesh.position.set(track[0], track[1], 1.04);
+      mesh.scale.setScalar(track[2]);
+      mesh.rotation.set(-0.11, 0.56 * Math.sin(4 * track[1]), 0.19);
+    }
+    shadow.position.set(pose.root[0], 0.038, -1.6);
+    shadow.material.uniforms.altitude.value = Math.max(0, pose.root[1]);
     root.scale.setScalar(scale);
     root.position.set(pose.root[0] + pivot * Math.sin(roll), pose.root[1] + pivot * (1 - Math.cos(roll)), pose.root[2]);
     root.rotation.set(0, pose.spin || 0, (pose.lean || 0) + roll, "ZXY");
@@ -332,7 +376,7 @@ export function buildRig(scene) {
       joy: 0,
       ...pose.face,
       eyeArc: pose.face.eyeArc ?? pose.face.joy ?? 0,
-      eyeScale: style.eyes ?? 0.96,
+      eyeScale: style.eyes ?? 1,
       glow: pose.glow,
       fillHeight: pose.fillHeight,
       sweep: pose.sweep,
@@ -341,20 +385,20 @@ export function buildRig(scene) {
       chest: pose.chest,
     }))
       body.uniforms[key].value = value;
-    large.rotation.set(0.07, -0.09, ((43 + pose.leaf) * Math.PI) / 180);
-    small.rotation.set(-0.16, 0.1, ((-12 + pose.leafFollower) * Math.PI) / 180);
+    large.rotation.set(0.07, -0.09, ((37 + pose.leaf) * Math.PI) / 180);
+    small.rotation.set(-0.16, 0.1, ((-16 + pose.leafFollower) * Math.PI) / 180);
     feet.forEach((foot, index) => {
       const sign = index ? 1 : -1;
-      foot.scale.set(0.179 + 0.055 * pose.feet, 0.158 + 0.011 * pose.feet, 0.249 + 0.058 * pose.feet);
+      foot.scale.set(0.224 + 0.055 * pose.feet, 0.182 + 0.011 * pose.feet, 0.249 + 0.058 * pose.feet);
       foot.rotation.z = sign * (-0.2 + 0.14 * pose.feet);
       foot.rotation.y = sign * (0.27 + 0.22 * pose.feet);
       const kick = pose.kick?.[index] || 0;
       foot.rotation.z += sign * 0.43 * kick;
       foot.rotation.x = -0.35 * pose.feet + kick * 0.68;
       foot.position.set(
-        sign * (0.33 + 0.2 * pose.feet + 0.13 * kick),
-        0.16 + 0.034 * pose.feet + 0.15 * kick,
-        0.17 + 0.48 * pose.feet,
+        sign * (0.383 + 0.2 * pose.feet + 0.13 * kick),
+        0.182 + 0.034 * pose.feet + 0.15 * kick,
+        0.28 + 0.48 * pose.feet,
       );
     });
     arms.forEach((arm, index) => {

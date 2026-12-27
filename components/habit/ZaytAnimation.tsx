@@ -29,7 +29,7 @@ import {
 } from "@/lib/zayt/animations";
 import { type ZaytPose } from "@/lib/zayt/machine";
 import { isZaytPresented, markZaytPresented } from "@/lib/zayt/presentation";
-import { zaytPlayback, type Phase } from "@/lib/zayt/playback";
+import { greetingLimit, zaytPlayback, type Phase } from "@/lib/zayt/playback";
 import type { ZaytRigProps } from "@/components/zayt/rig-types";
 
 // Resolve the platform module inside the error boundary so a missing native runtime also falls back.
@@ -63,7 +63,8 @@ function Poster({ source, testID, onShown }: { source: number; testID?: string; 
       placeholderContentFit="contain"
       contentFit="contain"
       transition={null}
-      style={StyleSheet.absoluteFill}
+      // RN Web otherwise sizes the poster to the source pixels, overflowing the greeting.
+      style={Platform.OS === "web" ? { width: "100%", height: "100%" } : StyleSheet.absoluteFill}
       testID={testID}
       // Android reports the main image on screen through onDisplay; the web only reports its load.
       onDisplay={Platform.OS === "web" ? undefined : onShown}
@@ -218,9 +219,10 @@ function LiveZayt({
   const s = useStrings();
   const { tier, animation, firstWeekDay, lifetimeTier } = request;
   const [phase, setPhase] = useState<Phase>(() => (isZaytPose(animation) ? "idle" : "event"));
+  const [greeting, setGreeting] = useState(0);
   const scene = useMemo(
-    () => zaytPlayback({ tier, animation, firstWeekDay, lifetimeTier }, theme, phase),
-    [tier, animation, firstWeekDay, lifetimeTier, theme, phase],
+    () => zaytPlayback({ tier, animation, firstWeekDay, lifetimeTier }, theme, phase, greeting),
+    [tier, animation, firstWeekDay, lifetimeTier, theme, phase, greeting],
   );
   const [cooling, setCooling] = useState(() => Date.now() - taps.current.last < 3000);
   useEffect(() => {
@@ -243,12 +245,13 @@ function LiveZayt({
   };
   const greet = () => {
     const now = Date.now();
-    if (phase !== "idle" || taps.current.count >= 3 || now - taps.current.last < 3000) return;
+    if (phase !== "idle" || taps.current.count >= greetingLimit || now - taps.current.last < 3000) return;
+    setGreeting(taps.current.count);
     taps.current = { count: taps.current.count + 1, last: now };
     setCooling(true);
     setPhase(scene.pose === "rest" ? "hello" : "leave");
   };
-  const unavailable = phase !== "idle" || cooling || taps.current.count >= 3;
+  const unavailable = phase !== "idle" || cooling || taps.current.count >= greetingLimit;
   return (
     <>
       <View

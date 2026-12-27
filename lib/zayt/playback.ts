@@ -1,5 +1,5 @@
 import { files, performances } from "./performances";
-import { isZaytPose, MEDIUM_POSE, type ZaytRequest, type ZaytTheme } from "./animations";
+import { isZaytPose, type ZaytRequest, type ZaytTheme } from "./animations";
 import { MOMENTS, zaytMoment, type ZaytPose } from "./machine";
 
 export type Phase = "event" | "growth" | "arrive" | "idle" | "leave" | "hello";
@@ -15,16 +15,18 @@ function sparkleColor(value: number): number {
   return (255 << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
-export function zaytPlayback(request: ZaytRequest, theme: ZaytTheme, phase: Phase) {
+const greetings = ["A17", "A17b", "A17c"] as const;
+export const greetingLimit = greetings.length;
+
+export function zaytPlayback(request: ZaytRequest, theme: ZaytTheme, phase: Phase, greeting = 0) {
   const { animation, tier } = request;
   const action = isZaytPose(animation) ? null : zaytMoment(animation, request.firstWeekDay, request.lifetimeTier);
   const pose: ZaytPose = isZaytPose(animation) ? animation : MOMENTS[animation].pose;
 
-  const posture = tier === "M" ? MEDIUM_POSE[pose] : pose;
-  let name: string = posture;
-  if (phase === "event") name = action?.clip ?? posture;
-  if (phase === "growth") name = action?.growthClip ?? posture;
-  if (phase === "hello") name = "A17";
+  let name: string = pose;
+  if (phase === "event") name = action?.clip ?? pose;
+  if (phase === "growth") name = action?.growthClip ?? pose;
+  if (phase === "hello") name = greetings[greeting] ?? greetings[0];
   const perf = performances[tier][name] ?? performances.S[name] ?? performances.M[name];
   const bridge = phase === "leave" || phase === "arrive";
   const timeline = bridge ? phase : performances[tier][name] ? "Zayt" : tier;

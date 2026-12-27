@@ -50,6 +50,7 @@ export function rest() {
     face: {
       joy: 0,
       eyeArc: 0,
+      wink: 0,
       eyeOpen: 1,
       gaze: 0,
       eyeY: 0,
@@ -146,7 +147,7 @@ function milestone(p, t, juz) {
   const land = juz ? 1.58 : 1.16,
     air = land - launch,
     u = phase(t, launch, land);
-  const height = juz ? 1.11 : 0.89,
+  const height = juz ? 0.94 : 0.81,
     winding = accent(t, 0.025, launch - 0.045, launch - 0.035, launch + 0.13);
   p.root[1] = 4 * height * u * (1 - u);
   p.root[0] = 0.16 * Math.sin(2 * pi * u);
@@ -241,11 +242,13 @@ export function stillPose(name) {
       p.lean = 3 * rad;
       p.leaf = 12;
       p.face.gaze = -0.025;
-      happy(p, 0.73, 0.1);
+      happy(p, 0.86, 0);
       break;
     case "warm":
       openArms(p, 48, 40, 1);
       p.leaf = 9;
+      p.lean = -2.4 * rad;
+      p.spin = -0.065;
       p.face.mouthCurve = 1.2;
       p.face.eyeY = 0.016;
       break;
@@ -335,7 +338,7 @@ export function stillPose(name) {
       p.glow = 0.5;
       p.sweep = 0.93;
       p.leaf = 16;
-      happy(p, 0.89, 0.5);
+      happy(p, 0.89, 1);
       p.halo = name === "shimmer_halo" ? 0.95 : 0;
       break;
     case "milestone":
@@ -393,6 +396,7 @@ function daily(p, id, t, level) {
   openArms(p, turn ? 88 : leaf ? 58 : 65, turn ? 53 : leaf ? 88 : 63, act);
   happy(p, accent(t, 0.12, 0.27, land + 0.07, land + 0.39), accent(t, 0.17, 0.28, land + 0.01, land + 0.23));
   if (turn) {
+    p.root[0] += 0.074 * act;
     stretch(p, -0.025 * accent(t, 0.15, 0.21, 0.38, 0.52));
     p.spin = keys(t, [
       [0, 0],
@@ -445,7 +449,10 @@ function twoHops(p, t, success) {
   openArms(p, 106, 91, open);
   p.wrists = [-13 * open, 10 * open];
   p.lean = rad * (-5 * accent(t, 0.08, 0.22, 0.33, 0.45) + 5 * open);
-  p.root[0] = -0.085 * accent(t, 0.12, 0.25, 0.3, 0.44) + 0.11 * accent(t, 0.55, 0.71, 0.8, 1);
+  p.root[0] =
+    -0.085 * accent(t, 0.12, 0.25, 0.3, 0.44) +
+    0.11 * accent(t, 0.55, 0.71, 0.8, 1) +
+    0.074 * accent(t, 0.82, 0.99, 1.23, 1.54);
   happy(p, accent(t, 0.46, 0.66, 1.1, 1.42), accent(t, 0.55, 0.69, 0.99, 1.27));
   if (success) {
     burst(p, t, 0.73, 1.46, 7);
@@ -457,7 +464,7 @@ function growth(p, id, t, seconds) {
   const u = t / seconds;
   switch (id) {
     case "G01":
-      hop(p, t, 0.32, 0.31, 0.12, 0.15);
+      hop(p, t, 0.32, 0.31, 0.12, 0.126);
       openArms(p, 77, 60, accent(t, 0.07, 0.27, 0.4, 0.72));
       break;
     case "G02":
@@ -573,6 +580,84 @@ function growth(p, id, t, seconds) {
   const leafAct = ["G03", "G04", "G07"].includes(id);
   happy(p, 0.89 * accent(u, 0.11, 0.33, 0.63, 0.87), leafAct ? 0 : 0.95 * accent(u, 0.18, 0.34, 0.58, 0.8));
 }
+// A greeting is a little exchange. The eyes find the moving object before the wrist follows.
+function greet(p, id, t) {
+  if (id === "A17") {
+    hop(p, t, 0.235, 0.29, 0.12, 0.105);
+    const greet = accent(t, 0.05, 0.3, 0.58, 0.93);
+    openArms(p, 142, 44, greet);
+    p.wrists[0] = 32 * Math.sin(4 * pi * phase(t, 0.23, 0.76)) * greet;
+    p.lean = 6 * rad * greet;
+    p.face.wink = accent(t, 0.24, 0.33, 0.51, 0.65);
+    happy(p, 0.91 * greet, 0);
+    return;
+  }
+  if (id === "A17b") {
+    // A bead rolls off the sprig, rebounds from one palm and settles on the other.
+    const drop = phase(t, 0.15, 0.56);
+    const flight = phase(t, 0.56, 1.15);
+    const catchIt = accent(t, 0.04, 0.38, 1.23, 1.59);
+    const x = 0.67 + 0.757 * drop - 2.854 * flight;
+    const y = 2.74 - 1.455 * drop ** 2 + 7.83 * flight * (1 - flight) + 0.245 * ease(t, 1.15, 1.28);
+    p.bead = [x, y, 0.167 * accent(t, 0.05, 0.21, 1.19, 1.39)];
+    const follow = 2 * ease(t, 0.58, 1.04) - 1;
+    p.spin = -0.22 * follow * catchIt;
+    p.face.gaze = -0.096 * follow * catchIt;
+    p.face.eyeY = 0.09 * accent(t, 0, 0.14, 0.31, 0.56) + 0.113 * Math.sin(pi * flight);
+    p.lean = follow * rad * 3 * catchIt;
+    const impact = (at) => accent(t, at - 0.078, at, at + 0.016, at + 0.13);
+    const right = impact(0.56),
+      left = impact(1.15);
+    stretch(p, -0.06 * (left + right));
+    openArms(p, 122, 122, catchIt);
+    p.arms[0] -= 19 * left + 51 * accent(t, 0.15, 0.32, 0.66, 0.96);
+    p.arms[1] -= 19 * right + 51 * accent(t, 0.78, 1.07, 1.26, 1.59);
+    p.leafFollower -= 21 * accent(t, 0, 0.16, 0.19, 0.39);
+    happy(p, 0.79 * accent(t, 0.44, 0.72, 1.24, 1.55), 0.95 * accent(t, 1.12, 1.19, 1.28, 1.44));
+    return;
+  }
+  const hand = accent(t, 0.02, 0.4, 1.09, 1.54);
+  p.chest = hand;
+  p.lean = 4.3 * rad * hand;
+  p.arms[1] += 31 * hand;
+  const rise = ease(t, 0.37, 1.41);
+  p.heart = [
+    -1.07 - 0.14 * Math.sin(pi * rise),
+    1.74 + 1.34 * rise,
+    0.28 * accent(t, 0.35, 0.62, 1.04, 1.41) * (1 + 0.19 * Math.sin(4 * pi * rise)),
+  ];
+  p.glow = 0.4 * hand;
+  p.leaf += 12 * hand;
+  p.face.blush += 0.42 * hand;
+  happy(p, 0.23 * hand, accent(t, 0.19, 0.42, 0.89, 1.15));
+  stretch(p, -0.084 * accent(t, 0.11, 0.43, 0.52, 0.77) + 0.033 * accent(t, 0.56, 0.78, 0.86, 1.21));
+  foliage(p, t, (s) => -25 * accent(s, 0.16, 0.45, 0.49, 0.88) + 12 * accent(s, 0.5, 0.83, 0.87, 1.21));
+}
+
+export function idlePose(name, t) {
+  const p = stillPose(name);
+  const breath = Math.sin((pi * t) / 4) ** 2;
+  const look = accent(t, 0.47, 0.78, 1.34, 1.92);
+  const sit = name === "sit";
+  const curious = name === "eager" || name === "wave";
+  stretch(p, (sit ? 0.019 : 0.032) * breath);
+  foliage(p, t, (s) => 9 * accent(s, 0, 1.46, 1.55, 3.8) - 11 * accent(s, 0.35, 0.81, 0.86, 1.37));
+  p.drift = 0.042 * breath;
+  if (name !== "milestone" && name !== "shimmer") {
+    p.face.gaze += (sit ? -0.03 : 0.076) * look;
+    p.face.eyeY += (sit ? -0.034 : 0.042) * look;
+    p.spin += (sit ? -0.047 : 0.105) * accent(t, 0.64, 1, 1.42, 2.3);
+    p.lean -= rad * (curious ? 2.4 : 1.6) * look;
+    blink(p, t, 2.59, sit ? 0.31 : 0.054);
+  } else {
+    p.glow += 0.11 * breath;
+    p.face.eyeArc *= 1 - accent(t, 0.69, 0.98, 2.41, 2.73);
+  }
+  if (name === "wave") p.wrists[0] += 25 * Math.sin(4 * pi * phase(t, 1.62, 2.62));
+  if (name === "eager") p.kick[1] += 0.31 * accent(t, 0.31, 0.63, 0.81, 1.31);
+  return p;
+}
+
 function perform(p, job, t) {
   const { id, seconds } = job;
   if (job.from) {
@@ -596,6 +681,9 @@ function perform(p, job, t) {
     case "A04":
       hop(p, t, 0.29, 0.3, 0.14, 0.12);
       wave(p, t - 0.38, 1.4);
+      p.spin = 0.24 * accent(t, 0, 0.125, 0.164, 0.33) - 0.23 * accent(t, 0.15, 0.4, 0.72, 1.07);
+      p.face.wink = accent(t, 1.05, 1.16, 1.31, 1.49);
+      foliage(p, t, (s) => 22 * accent(s, 0.8, 1.14, 1.19, 1.49) - 9 * accent(s, 1.29, 1.53, 1.58, 1.88));
       happy(p, accent(t, 0.13, 0.29, 1.36, 1.72), 0.92 * accent(t, 0.19, 0.32, 0.64, 0.87));
       blink(p, t, 1.73, 0.02);
       break;
@@ -634,9 +722,9 @@ function perform(p, job, t) {
       break;
     }
     case "A17":
-      hop(p, t, 0.17, 0.25, 0.12, 0.095);
-      happy(p, accent(t, 0.1, 0.22, 0.44, 0.68), accent(t, 0.13, 0.25, 0.43, 0.62));
-      openArms(p, 53, 48, accent(t, 0.09, 0.25, 0.4, 0.7));
+    case "A17b":
+    case "A17c":
+      greet(p, id, t);
       break;
     case "A19":
       hop(p, t, 0.52, 0.49, 0.19, 0.12);

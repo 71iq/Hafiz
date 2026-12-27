@@ -295,6 +295,24 @@
         "beige": "M/glow.webp",
         "dark": "M/glow.webp",
         "amoled": "M/glow.webp"
+      },
+      "eager": {
+        "light": "M/eager.webp",
+        "beige": "M/eager.webp",
+        "dark": "M/eager.webp",
+        "amoled": "M/eager.webp"
+      },
+      "sit": {
+        "light": "M/sit.webp",
+        "beige": "M/sit.webp",
+        "dark": "M/sit.webp",
+        "amoled": "M/sit.webp"
+      },
+      "milestone": {
+        "light": "M/milestone_light.webp",
+        "beige": "M/milestone_beige.webp",
+        "dark": "M/milestone_dark.webp",
+        "amoled": "M/milestone_amoled.webp"
       }
     },
     "L": {

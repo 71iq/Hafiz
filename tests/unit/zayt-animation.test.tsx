@@ -129,7 +129,8 @@ describe("session-end Zayt priority (5.4) & render catalog (INT-02)", () => {
   });
 
   it("maps every pose, moment, first-week level, theme and phase to valid posters and Rive performances", () => {
-    const { zaytClip, zaytPoster } = jest.requireActual<typeof import("@/lib/zayt/animations")>("@/lib/zayt/animations");
+    const { zaytClip } = jest.requireActual<typeof import("@/lib/zayt/gallery")>("@/lib/zayt/gallery");
+    const { zaytPoster } = jest.requireActual<typeof import("@/lib/zayt/animations")>("@/lib/zayt/animations");
     const { CLIPS, FIRST_WEEK, STILLS } = jest.requireActual<typeof import("@/lib/zayt/assets")>("@/lib/zayt/assets");
     const { MOMENTS, POSTURES } = jest.requireActual<typeof import("@/lib/zayt/machine")>("@/lib/zayt/machine");
     const { files, performances } = jest.requireActual<typeof import("@/lib/zayt/performances")>("@/lib/zayt/performances");
@@ -142,6 +143,11 @@ describe("session-end Zayt priority (5.4) & render catalog (INT-02)", () => {
       for (const theme of ["white", "beige", "dark", "amoled"] as const) {
         expect([pose, zaytPoster("S", pose, theme) != null, zaytPoster("M", pose, theme) != null]).toEqual([pose, true, true]);
       }
+    }
+    for (const pose of ["eager", "sit", "milestone"] as const) {
+      const still = STILLS.M[pose];
+      expect(zaytPoster("M", pose, "dark")).toBe("shared" in still ? still.shared : still.dark);
+      expect(zaytPlayback({ tier: "M", animation: pose }, "dark", "idle").source).toBe(files[performances.M[pose].dark]);
     }
     for (const m of moments) expect([m, zaytPoster("S", m, "dark") != null]).toEqual([m, true]);
     expect(zaytPoster("S", "A21", "beige")).toBe(STILLS.S.wave.shared);
@@ -357,10 +363,12 @@ describe("ZaytAnimation (10.2, 10.3)", () => {
     try {
       const view = render(<ZaytAnimation tier="S" animation="warm" height={64} presentationId={null} />);
       await act(async () => {});
+      const responses = new Set<number>();
       for (let visit = 0; visit < 3; visit++) {
         fireEvent.press(screen.getByRole("button"));
         for (const token of ["leave", "hello", "arrive"]) {
           expect(mockScene.mock.lastCall![0].token).toBe(token);
+          if (token === "hello") responses.add(mockScene.mock.lastCall![0].source);
           act(() => { mockEnd?.(); });
         }
         expect(mockScene.mock.lastCall![0].token).toBe("idle");
@@ -368,6 +376,7 @@ describe("ZaytAnimation (10.2, 10.3)", () => {
         act(() => { jest.advanceTimersByTime(3100); });
       }
       expect(screen.getByRole("button")).toBeDisabled();
+      expect(responses.size).toBe(3);
       view.rerender(<ZaytAnimation tier="S" animation="wave" height={64} presentationId={null} />);
       expect(screen.getByRole("button")).toBeDisabled();
     } finally {

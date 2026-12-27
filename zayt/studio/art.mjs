@@ -51,7 +51,11 @@ await camera(async (capture) => {
   for (const tier of Object.keys(manifest.tiers)) {
     index.stills[tier] = {};
     const names =
-      tier === "S" ? stillNames : tier === "M" ? ["rest", "wave", "warm", "shimmer", "glow"] : ["rest", "wave"];
+      tier === "S"
+        ? stillNames
+        : tier === "M"
+          ? ["rest", "wave", "warm", "shimmer", "glow", "eager", "sit", "milestone"]
+          : ["rest", "wave"];
     for (const name of names) {
       const p = stillPose(name),
         themed = p.halo > 0 || p.sparkleCount > 0;

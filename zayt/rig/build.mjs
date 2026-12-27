@@ -5,10 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { sharp, appAssets, manifest, jobs, sha, out, cache } from "../studio/common.mjs";
+import { sharp, appAssets, androidRes, manifest, jobs, sha, out } from "../studio/common.mjs";
 import { sparkleAt, sparkTracks } from "../studio/spark-tracks.mjs";
 import { camera } from "../studio/capture.mjs";
-import { blend, rest, stillPose } from "../studio/poses.mjs";
+import { blend, rest, stillPose, sample, idlePose } from "../studio/poses.mjs";
 
 const writer = createRequire(path.resolve(process.argv[2], "package.json"));
 const { buildScene, writeRiv } = await import(pathToFileURL(writer.resolve("rive-mcp-server/dist/rivWriter.js")));
@@ -41,12 +41,17 @@ async function writePerformance(name, size, sequences, sparks) {
           bottom = 0;
         for (let y = 0; y < info.height; y++)
           for (let x = 0; x < info.width; x++) {
-            if (!data[4 * (y * info.width + x) + 3]) continue;
+            const alpha = data[4 * (y * info.width + x) + 3];
+            if (!alpha) continue;
+            // Allow the soft edge of a night glow, never a clipped hand or leaf.
+            if (alpha > 52 && (x === 0 || y === 0 || x === info.width - 1 || y === info.height - 1))
+              throw Error(`${name} ${label} frame ${frame} touches the edge at ${x},${y}`);
             left = Math.min(x, left);
             right = Math.max(x, right);
             top = Math.min(y, top);
             bottom = Math.max(y, bottom);
           }
+        if (right < left || bottom < top) throw Error(`Empty ${name} ${label} frame ${frame}`);
         // Transparent guard texels keep bilinear sampling inside the original canvas.
         left = Math.max(0, left - 2);
         top = Math.max(0, top - 2);
@@ -64,7 +69,7 @@ async function writePerformance(name, size, sequences, sparks) {
           y: (top + height / 2) * scale,
           bytes: await crop.clone().png().toBuffer(),
         });
-        contents.push(await crop.webp({ lossless: true, effort: 1 }).toBuffer());
+        contents.push(await crop.webp({ quality: 94, alphaQuality: 100, smartSubsample: true, effort: 3 }).toBuffer());
       }
       if (keyframes.at(-1)?.ref !== ref) keyframes.push({ frame, ref });
     }
@@ -155,92 +160,130 @@ const catalog = [];
 const entry = (key, file, ms) => catalog.push([key, file, ms]);
 const poses = {
   S: ["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone"],
-  M: ["rest", "warm", "wave", "shimmer", "glow"],
+  M: ["rest", "warm", "wave", "shimmer", "glow", "eager", "sit", "milestone"],
 };
 const art = JSON.parse(fs.readFileSync(path.join(out, "art.json")));
-await camera(async (capture) => {
-  for (const [tier, names] of Object.entries(poses))
-    for (const name of names) {
+const themes = Object.keys(manifest.themes);
+const lightRig = (theme) => (theme === "dark" || theme === "amoled" ? "dark" : "light");
+const greetings = ["A17b", "A17c"].map((id) => ({
+  id,
+  key: id + "-S",
+  tier: "S",
+  seconds: 1.625,
+  size: manifest.tiers.S.canvas_px,
+}));
+const events = jobs.filter((j) => /^[AG]/.test(j.id) && !["A01", "A02", "A19"].includes(j.id));
+
+// Directly sample the editable 3D scene at the player's frame rate. No gallery export is required.
+await camera(
+  async (capture) => {
+    for (const [tier, names] of Object.entries(poses)) {
       const size = manifest.tiers[tier].canvas_px;
-      const variants = new Map();
-      for (const [theme, filename] of Object.entries(art.stills[tier][name])) {
-        const poster = path.join(appAssets, filename);
-        const signature = sha(fs.readFileSync(poster));
-        if (!variants.has(signature)) {
-          const id = tier + "_" + name + (variants.size ? "_" + theme : "");
-          const draw = async (pose, suffix) => {
-            const file = path.join(scratch, id + "_" + suffix + ".png");
-            await capture(size, pose, { variant: theme }, null, file);
-            return file;
-          };
-          // The first and last samples are the shipped poster, including its original lighting.
-          const target = stillPose(name);
-          const idle = [poster];
-          for (let i = 1; i < 48; i++) {
-            const t = i / 12;
-            const p = stillPose(name);
-            const breath = Math.sin((Math.PI * t) / 4) ** 2;
-            p.height *= 1 + 0.027 * breath;
-            p.width *= 1 - 0.012 * breath;
-            p.leaf += 7 * breath;
-            const glance = Math.max(0, 1 - Math.abs(t - 1.2) / 0.55);
-            p.face.gaze += 0.07 * glance;
-            const blink = Math.max(0, 1 - Math.abs(t - 2.75) / 0.19);
-            p.face.eyeOpen *= 1 - 0.98 * blink;
-            p.face.eyeArc *= 1 - blink;
-            idle.push(await draw(p, "idle_" + i));
+      for (const name of new Set([...names, ...Object.keys(art.stills[tier])])) {
+        const target = stillPose(name);
+        const variants = new Map();
+        const files = art.stills[tier][name];
+        for (const [theme, filename] of Object.entries(files)) {
+          const variant = target.halo || target.sparkleCount ? lightRig(theme) : "light";
+          const poster = path.join(appAssets, filename);
+          if (!variants.has(variant)) {
+            const id = tier + "_" + name + (variants.size ? "_" + theme : "");
+            const draw = async (pose, suffix) => {
+              const file = path.join(scratch, id + "_" + suffix + ".png");
+              await capture(size, pose, { variant }, null, file);
+              return file;
+            };
+            const data = await sharp(await draw(target, "still"))
+              .webp({ lossless: true })
+              .toBuffer();
+            let file;
+            if (names.includes(name)) {
+              const idle = [data];
+              for (let i = 1; i < 48; i++) idle.push(await draw(idlePose(name, i / 12), "idle_" + i));
+              idle.push(data);
+              const arrival = [name === "rest" ? data : path.join(appAssets, tier, "A01_rest_pose.webp")];
+              for (let i = 1; i < 6; i++)
+                arrival.push(await draw(blend(rest(), target, (1 - Math.cos((Math.PI * i) / 6)) / 2), "arrive_" + i));
+              arrival.push(data);
+              file = await writePerformance(id, size, [
+                { label: "Zayt", samples: idle, fps: 12, loop: true },
+                { label: "arrive", samples: arrival, fps: 24 },
+                { label: "leave", samples: [...arrival].reverse(), fps: 24 },
+              ]);
+            }
+            variants.set(variant, { data, file });
           }
-          idle.push(poster);
-          const arrival = [path.join(appAssets, tier, "A01_rest_pose.webp")];
-          for (let i = 1; i < 6; i++) arrival.push(await draw(blend(rest(), target, i / 6), "arrive_" + i));
-          arrival.push(poster);
-          const file = await writePerformance(id, size, [
-            { label: "Zayt", samples: idle, fps: 12, loop: true },
-            { label: "arrive", samples: arrival, fps: 24 },
-            { label: "leave", samples: [...arrival].reverse(), fps: 24 },
-          ]);
-          variants.set(signature, file);
+          const { data, file } = variants.get(variant);
+          fs.writeFileSync(poster, data);
+          if (file) entry([tier, name, theme], file, 4000);
         }
-        entry([tier, name, theme], variants.get(signature), 4000);
       }
     }
-}, path.join(scratch, "tools.json"));
-
-const motion = jobs.filter((j) => /^[AG]/.test(j.id) && !["A01", "A02", "A19"].includes(j.id));
-const byHash = new Map();
-for (const j of motion) {
-  const webp = path.join(appAssets, j.media);
-  const hash = sha(fs.readFileSync(webp));
-  if (!byHash.has(hash)) {
-    const frames = path.join(process.env.ZAYT_WORK || path.join(cache, "v5"), "frames", j.key);
-    const count = Math.round(j.seconds * 24);
-    const samples = Array.from({ length: count + 1 }, (_, i) =>
-      path.join(frames, String(Math.round((i * (j.nominal_samples - 1)) / count)).padStart(3, "0") + ".png"),
-    );
-    samples[0] = samples[count] = path.join(appAssets, j.tier, "A01_rest_pose.webp");
-    const otherTier = j.tier === "M" ? "S" : "M";
-    const other = [...samples];
-    other[0] = other[count] = path.join(appAssets, otherTier, "A01_rest_pose.webp");
-    const poses = JSON.parse(fs.readFileSync(path.join(frames, "capture.json"))).poses;
-    const sampledPoses = samples.map((_, i) => poses[Math.round((i * (poses.length - 1)) / count)]);
-    const file = await writePerformance(
-      j.key.replaceAll("-", "_"),
-      j.size,
-      [
-        { label: "Zayt", samples, fps: 24 },
-        { label: otherTier, samples: other, fps: 24 },
-      ],
-      sampledPoses.some((p) => p.sparkleCount > 0) ? sampledPoses : null,
-    );
-    byHash.set(hash, file);
-  }
-  for (const theme of j.variant ? [j.variant] : Object.keys(manifest.themes))
-    entry(
-      [j.tier, j.id + (j.level ? "_" + j.level : ""), theme],
-      byHash.get(hash),
-      Math.round((Math.round(j.seconds * 24) * 1000) / 24),
-    );
+    const byLighting = new Map();
+    for (const job of [...events, ...greetings]) {
+      const key = [job.id, job.tier, job.level, lightRig(job.variant)].join("-");
+      const count = Math.round(job.seconds * 24);
+      if (!byLighting.has(key)) {
+        const name = job.key.replaceAll("-", "_");
+        const poses = Array.from({ length: count + 1 }, (_, i) => sample(job, (i * job.seconds) / count));
+        const samples = [];
+        for (let i = 0; i <= count; i++) {
+          const file = path.join(scratch, name + "_" + i + ".png");
+          if (i === 0 || i === count) samples.push(path.join(appAssets, job.tier, "A01_rest_pose.webp"));
+          else {
+            await capture(job.size, poses[i], { variant: job.variant }, null, file);
+            samples.push(file);
+          }
+        }
+        const otherTier = job.tier === "M" ? "S" : "M";
+        const other = [...samples];
+        other[0] = other[count] = path.join(appAssets, otherTier, "A01_rest_pose.webp");
+        const file = await writePerformance(
+          name,
+          job.size,
+          [
+            { label: "Zayt", samples, fps: 24 },
+            { label: otherTier, samples: other, fps: 24 },
+          ],
+          poses.some((p) => p.sparkleCount > 0) ? poses : null,
+        );
+        byLighting.set(key, file);
+      }
+      for (const theme of job.variant ? [job.variant] : themes)
+        entry(
+          [job.tier, job.id + (job.level ? "_" + job.level : ""), theme],
+          byLighting.get(key),
+          Math.round((count * 1000) / 24),
+        );
+    }
+  },
+  path.join(scratch, "tools.json"),
+);
+const placeholder = await sharp(path.join(appAssets, "S/A01_rest_pose.webp"))
+  .resize({ height: 96 })
+  .webp({ quality: 90 })
+  .toBuffer();
+fs.writeFileSync(
+  path.join(appAssets, "rest-placeholder.json"),
+  JSON.stringify({ uri: "data:image/webp;base64," + placeholder.toString("base64") }) + "\n",
+);
+// Keep both reminder surfaces in the same pose with identical transparent margins.
+for (const name of ["wave", "warm", "eager", "ready", "shimmer"]) {
+  const foreground = await sharp(path.join(appAssets, "S", name + ".webp"))
+    .trim({ background: "#00000000", threshold: 3 })
+    .resize({ width: 174, height: 174, fit: "inside" })
+    .png()
+    .toBuffer();
+  const icon = sharp({ create: { width: 192, height: 192, channels: 4, background: "#00000000" } }).composite([
+    { input: foreground, gravity: "centre" },
+  ]);
+  await icon
+    .clone()
+    .webp({ lossless: true })
+    .toFile(path.join(androidRes, "drawable-nodpi", "zayt_n_" + name + ".webp"));
+  await icon.png().toFile(path.join(appAssets, "../../public/notification", "zayt-" + name + ".png"));
 }
+
 const groups = {};
 const files = [...new Set(catalog.map(([, file]) => file))];
 for (const [[tier, name, theme], file, ms] of catalog) {
@@ -250,7 +293,7 @@ for (const [[tier, name, theme], file, ms] of catalog) {
   if (tintedFiles.has(file)) perf.glints = true;
 }
 const ts =
-  "// Generated by zayt/rig/build.mjs from the v5 studio renders.\n" +
+  "// Generated by zayt/rig/build.mjs from the 3D studio renders.\n" +
   "export const files = [\n" +
   files.map((file) => '  require("../../assets/zayt/' + file + '") as number,').join("\n") +
   "\n];\n" +

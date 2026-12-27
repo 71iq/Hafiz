@@ -166,6 +166,16 @@ export default function ZaytRig(props: ZaytRigProps) {
       cancelAnimationFrame(frame);
       observer.disconnect();
       canvas.removeEventListener("webglcontextlost", error);
+      // A clip change keeps the host but releases its WebGL textures. Hold just the
+      // painted pixels until firstFrame replaces them, including during a slow fetch.
+      if (painted && parent.isConnected && canvas.parentNode === parent && canvas.width && canvas.height) {
+        const still = document.createElement("canvas");
+        still.width = canvas.width;
+        still.height = canvas.height;
+        still.style.cssText = canvas.style.cssText;
+        still.getContext("2d")?.drawImage(canvas, 0, 0);
+        canvas.replaceWith(still);
+      }
       player?.cleanup();
       canvas.width = 0;
       canvas.height = 0;

@@ -12,13 +12,14 @@ const idle = {
   rightArm: 0,
   gaze: 0,
   eyes: 1,
+  smilingEyes: 0,
   shine: 0,
   feet: "",
-  brows: "M49,110 Q53,106 57,108 M82,108 Q86,106 90,110",
-  mouth: "M65,128 Q70,133 75,128",
+  brows: "M47,102 Q51,99 56,101 M84,101 Q89,99 93,102",
+  mouth: "M64,122 Q70,127 76,122",
   mouthFill: "#00000000",
 };
-const grin = { mouth: "M63,127 Q70,130 77,127 Q74,137 68,134 Q65,133 63,127Z", mouthFill: "#854927" };
+const grin = { mouth: "M62,122 Q70,124 78,122 Q70,138 62,122Z", mouthFill: "#501916" };
 const rest = { ...idle, height: 0.85, eyes: 0.82, feet: seatedFeet };
 const idleWave = { ...idle, arm: 70, lean: -2 };
 const warm = { ...idle, arm: 12, rightArm: -10, ...grin };
@@ -36,7 +37,7 @@ const poses = {
   warm_blink: { ...warm, eyes: 0.16 },
   warm_glance: { ...warm, gaze: 2.7 },
   glow: { ...warm, arm: 24, rightArm: -24, shine: 0.84 },
-  bounce_up: { ...idle, arm: 68, rightArm: -68, height: 0.9, eyes: 0.16, ...grin },
+  bounce_up: { ...idle, arm: 68, rightArm: -68, height: 0.9, eyes: 0, smilingEyes: 1, ...grin },
   eager: { ...idle, arm: 36, rightArm: -32, lean: -2, ...grin },
   ready: { ...idle, arm: 31, rightArm: -24, height: 0.94, lean: 4, gaze: 2, ...grin },
   welcome: { ...idle, arm: 91, rightArm: -8, ...grin },
