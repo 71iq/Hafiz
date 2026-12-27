@@ -220,7 +220,11 @@ const homeArt = {
   milestone: "milestone",
 } as const satisfies Record<HomeZaytPose, HomeZaytArt>;
 
-export function homeZaytArt(pose: HomeZaytPose): HomeZaytArt {
+export function homeZaytArt(pose: HomeZaytPose, state: DayState, phase: Phase | null, hour: number): HomeZaytArt {
+  if (pose === "warm" && state === "DAY-OPEN") {
+    if (phase === "evening" || phase === "eager" || phase === "last") return "focused";
+    return hour < 12 ? "hopeful" : "curious";
+  }
   return homeArt[pose];
 }
 

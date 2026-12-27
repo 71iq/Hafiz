@@ -26,7 +26,7 @@ jest.mock("react-native", () => ({
 describe("Zayt state machine", () => {
   it("defines every posture and moment, maps first-week days 1..6, and applies growth beats on A07/A15", () => {
     expect(Object.keys(POSTURES)).toEqual(["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone",
-      "attentive", "focused", "sleepy", "content", "worried", "anxious", "panicked",
+      "attentive", "focused", "sleepy", "content", "worried", "anxious", "panicked", "hopeful", "curious",
     ]);
     expect(Object.keys(MOMENTS)).toEqual(["A04", "A06", "A06b", "A06c", "A07", "A08", "A08s", "A10", "A11", "A15", "A17", "A20", "A21"]);
     expect(zaytMoment("A11").pose).toBe("sit");

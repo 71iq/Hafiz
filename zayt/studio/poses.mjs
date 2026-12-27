@@ -56,6 +56,7 @@ export function rest() {
       eyeY: 0,
       browHeight: 0,
       browTilt: 0,
+      browLift: 0,
       mouthCurve: 0.45,
       smile: 1,
       roundMouth: 0,
@@ -217,7 +218,17 @@ export function sample(job, t) {
   return p;
 }
 // The same poses drive the widget, static cards and the keyed transitions.
-export const practiceNames = ["attentive", "focused", "sleepy", "content", "worried", "anxious", "panicked"];
+export const practiceNames = [
+  "attentive",
+  "focused",
+  "sleepy",
+  "content",
+  "worried",
+  "anxious",
+  "panicked",
+  "hopeful",
+  "curious",
+];
 export const stillNames = [
   "rest",
   "wave",
@@ -239,6 +250,37 @@ export function stillPose(name) {
   const p = rest();
   switch (name) {
     case "rest":
+      break;
+    case "hopeful":
+      // Weight on the front foot, the first breath of a stretch.
+      openArms(p, 61, 74, 0.94);
+      p.kick[1] = 0.43;
+      p.lean = 3.2 * rad;
+      p.twig = 7;
+      p.leaf = 13;
+      p.face.browHeight = 0.075;
+      p.face.browTilt = -0.033;
+      p.face.eyeOpen = 1.075;
+      p.face.eyeY = 0.043;
+      p.face.joy = 0.32;
+      p.face.blush = 0.78;
+      break;
+    case "curious":
+      // Hold the head tilt in silhouette, even when the launcher stops motion.
+      p.lean = -10 * rad;
+      p.root = [-0.12, 0.044, 0];
+      p.spin = 0.075;
+      p.twig = -13;
+      p.leafFollower = -11;
+      p.kick[0] = 0.44;
+      openArms(p, 105, 41, 0.95);
+      p.wrists[0] = 24;
+      p.face.browHeight = 0.038;
+      p.face.browLift = -0.086;
+      p.face.eyeY = 0.026;
+      p.face.gaze = -0.054;
+      p.face.smile = 0.56;
+      p.face.mouthCurve = -0.65;
       break;
     case "attentive":
       p.face.smile = 0.06;
@@ -268,7 +310,9 @@ export function stillPose(name) {
       p.leafFollower = 12;
       break;
     case "content":
-      openArms(p, 47, 45, 0.78);
+      openArms(p, 38, 43, 0.78);
+      p.chest = 1;
+      p.lean = 3 * rad;
       p.face.eyeArc = 1;
       p.face.blush = 0.85;
       p.face.mouthCurve = 1.07;
@@ -729,6 +773,65 @@ export function idlePose(name, t) {
   } else {
     p.glow += 0.11 * breath;
     p.face.eyeArc *= 1 - accent(t, 0.69, 0.98, 2.41, 2.73);
+  }
+  // One small thought per breath. The eyes lead the action, the sprig settles last.
+  if (name === "hopeful") {
+    const rise = accent(t, 0.35, 1.05, 1.23, 2.24);
+    const settle = accent(t, 1.4, 1.83, 1.94, 2.34);
+    stretch(p, 0.046 * rise - 0.047 * settle);
+    p.arms[0] += 49 * rise;
+    p.arms[1] += 47 * accent(t, 0.46, 1.18, 1.33, 2.29);
+    p.face.joy += 0.39 * rise;
+    p.face.eyeArc = accent(t, 0.77, 1.03, 1.35, 1.63);
+    p.lean -= rad * 4 * rise;
+    foliage(p, t, (s) => -22 * accent(s, 0.41, 1, 1.12, 1.62) + 12 * accent(s, 1.21, 1.73, 1.82, 2.34));
+  } else if (name === "curious") {
+    const tilt = accent(t, 0.58, 1.23, 1.67, 2.49);
+    p.face.gaze += 0.065 * accent(t, 0.45, 0.66, 1.53, 2.1);
+    p.lean += rad * 17 * tilt;
+    p.root[0] += 0.22 * tilt;
+    p.face.browLift += 0.178 * tilt;
+    p.arms[0] -= 57 * tilt;
+    p.arms[1] += 31 * tilt;
+    p.wrists[0] -= 39 * tilt;
+    p.twig += 19 * tilt;
+  } else if (name === "focused") {
+    const nod = accent(t, 0.94, 1.21, 1.24, 1.64);
+    stretch(p, -0.069 * nod);
+    p.face.eyeY -= 0.086 * nod;
+    p.kick[1] *= 1 - nod;
+    p.arms[1] += 15 * look;
+    foliage(p, t, (s) => -15 * accent(s, 1.03, 1.3, 1.35, 1.74));
+  } else if (name === "content") {
+    const exhale = accent(t, 0.91, 1.91, 2.19, 3.53);
+    p.face.eyeArc = 1 - accent(t, 0.1, 0.37, 0.77, 1.1);
+    p.lean -= 4 * rad * exhale;
+    p.glow += 0.33 * exhale;
+    p.arms[1] -= 17 * exhale;
+    stretch(p, -0.093 * exhale);
+    p.twig -= 14 * exhale;
+    p.leafFollower -= 19 * accent(t, 1.07, 2.1, 2.3, 3.72);
+  } else if (name === "worried") {
+    p.face.gaze -= 0.137 * look;
+    p.face.eyeY -= 0.086 * look;
+    p.lean += 4 * rad * look;
+    p.arms[0] += 13 * look;
+    p.leafFollower -= 16 * look;
+  } else if (name === "anxious") {
+    const check = accent(t, 1.36, 1.59, 1.92, 2.25);
+    p.face.gaze += 0.057 * look - 0.033 * check;
+    p.lean -= rad * (5 * look - 2 * check);
+    p.kick[0] += 0.41 * check;
+    p.face.tremble -= 0.46 * Math.sin(4 * pi * t) ** 2 * look;
+    p.arms[1] += 19 * check;
+  } else if (name === "panicked") {
+    const gasp = accent(t, 0.54, 0.82, 1.04, 1.73);
+    p.arms[0] += 31 * gasp;
+    p.arms[1] += 34 * gasp;
+    p.face.browHeight += 0.04 * gasp;
+    stretch(p, 0.051 * gasp);
+    p.twig -= 12 * gasp;
+    p.leafFollower += 28 * accent(t, 0.65, 0.96, 1.22, 1.92);
   }
   if (name === "wave") p.wrists[0] += 25 * Math.sin(4 * pi * phase(t, 1.62, 2.62));
   if (name === "eager") p.kick[1] += 0.31 * accent(t, 0.31, 0.63, 0.81, 1.31);

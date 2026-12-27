@@ -7392,40 +7392,40 @@
   "ar {\"unit\":\"fewCards\"}": "خطوة اليوم: بطاقات قليلة"
  },
  "w.graceStake": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "Keep grace: 1 page",
-  "ar {\"unit\":\"pages\",\"pages\":1}": "يوم السماح: صفحة واحدة",
-  "en {\"unit\":\"pages\",\"pages\":2}": "Keep grace: 2 pages",
-  "ar {\"unit\":\"pages\",\"pages\":2}": "يوم السماح: صفحتان",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "Keep grace: half a page",
-  "ar {\"unit\":\"pages\",\"pages\":0.5}": "يوم السماح: نصف صفحة",
-  "en {\"unit\":\"lessThanPage\"}": "Keep grace: less than a page",
-  "ar {\"unit\":\"lessThanPage\"}": "يوم السماح: أقل من صفحة",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "Keep grace: 10 minutes",
-  "ar {\"unit\":\"minutes\",\"minutes\":10}": "يوم السماح: ١٠ دقائق",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "Keep grace: 3 new lines",
-  "ar {\"unit\":\"newLines\",\"lines\":3}": "يوم السماح: ٣ أسطر جديدة",
-  "en {\"unit\":\"fewCards\"}": "Keep grace: a few cards",
-  "ar {\"unit\":\"fewCards\"}": "يوم السماح: بطاقات قليلة"
+  "en {\"unit\":\"pages\",\"pages\":1}": "Save a grace day · 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "يوم السماح · صفحة واحدة",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Save a grace day · 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "يوم السماح · صفحتان",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Save a grace day · half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "يوم السماح · نصف صفحة",
+  "en {\"unit\":\"lessThanPage\"}": "Save a grace day · less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "يوم السماح · أقل من صفحة",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Save a grace day · 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "يوم السماح · ١٠ دقائق",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Save a grace day · 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "يوم السماح · ٣ أسطر جديدة",
+  "en {\"unit\":\"fewCards\"}": "Save a grace day · a few cards",
+  "ar {\"unit\":\"fewCards\"}": "يوم السماح · بطاقات قليلة"
  },
  "w.graceStake.short": {
   "en": "Tonight keeps your grace day",
   "ar": "الليلة تُبقي يوم السماح"
  },
  "w.graceStake2": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "Tonight or 1 page tomorrow",
-  "ar {\"unit\":\"pages\",\"pages\":1}": "الليلة، أو صفحة واحدة غدًا",
-  "en {\"unit\":\"pages\",\"pages\":2}": "Tonight or 2 pages tomorrow",
-  "ar {\"unit\":\"pages\",\"pages\":2}": "الليلة، أو صفحتان غدًا",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "Tonight or half a page tomorrow",
-  "ar {\"unit\":\"pages\",\"pages\":0.5}": "الليلة، أو نصف صفحة غدًا",
-  "en {\"unit\":\"lessThanPage\"}": "Tonight or less than a page tomorrow",
-  "ar {\"unit\":\"lessThanPage\"}": "الليلة، أو أقل من صفحة غدًا",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "Tonight or 10 minutes tomorrow",
-  "ar {\"unit\":\"minutes\",\"minutes\":10}": "الليلة، أو ١٠ دقائق غدًا",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "Tonight or 3 new lines tomorrow",
-  "ar {\"unit\":\"newLines\",\"lines\":3}": "الليلة، أو ٣ أسطر جديدة غدًا",
-  "en {\"unit\":\"fewCards\"}": "Tonight or a few cards tomorrow",
-  "ar {\"unit\":\"fewCards\"}": "الليلة، أو بطاقات قليلة غدًا"
+  "en {\"unit\":\"pages\",\"pages\":1}": "Keep a grace day · 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "لإبقاء يوم السماح · صفحة واحدة",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Keep a grace day · 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "لإبقاء يوم السماح · صفحتان",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Keep a grace day · half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "لإبقاء يوم السماح · نصف صفحة",
+  "en {\"unit\":\"lessThanPage\"}": "Keep a grace day · less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "لإبقاء يوم السماح · أقل من صفحة",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Keep a grace day · 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "لإبقاء يوم السماح · ١٠ دقائق",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Keep a grace day · 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "لإبقاء يوم السماح · ٣ أسطر جديدة",
+  "en {\"unit\":\"fewCards\"}": "Keep a grace day · a few cards",
+  "ar {\"unit\":\"fewCards\"}": "لإبقاء يوم السماح · بطاقات قليلة"
  },
  "w.eager": {
   "en": "Today's wird: till midnight",
@@ -7448,36 +7448,40 @@
   "ar {\"unit\":\"fewCards\"}": "الليلة: بطاقات قليلة"
  },
  "w.antsy": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "Before bed: 1 page",
-  "ar {\"unit\":\"pages\",\"pages\":1}": "قبل النوم: صفحة واحدة",
-  "en {\"unit\":\"pages\",\"pages\":2}": "Before bed: 2 pages",
-  "ar {\"unit\":\"pages\",\"pages\":2}": "قبل النوم: صفحتان",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "Before bed: half a page",
-  "ar {\"unit\":\"pages\",\"pages\":0.5}": "قبل النوم: نصف صفحة",
-  "en {\"unit\":\"lessThanPage\"}": "Before bed: less than a page",
-  "ar {\"unit\":\"lessThanPage\"}": "قبل النوم: أقل من صفحة",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "Before bed: 10 minutes",
-  "ar {\"unit\":\"minutes\",\"minutes\":10}": "قبل النوم: ١٠ دقائق",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "Before bed: 3 new lines",
-  "ar {\"unit\":\"newLines\",\"lines\":3}": "قبل النوم: ٣ أسطر جديدة",
-  "en {\"unit\":\"fewCards\"}": "Before bed: a few cards",
-  "ar {\"unit\":\"fewCards\"}": "قبل النوم: بطاقات قليلة"
+  "en {\"unit\":\"pages\",\"pages\":1}": "For your streak · 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "صفحة واحدة وتستمر سلسلتك",
+  "en {\"unit\":\"pages\",\"pages\":2}": "For your streak · 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "صفحتان وتستمر سلسلتك",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "For your streak · half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "نصف صفحة وتستمر سلسلتك",
+  "en {\"unit\":\"lessThanPage\"}": "For your streak · less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "أقل من صفحة وتستمر سلسلتك",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "For your streak · 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "١٠ دقائق وتستمر سلسلتك",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "For your streak · 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "٣ أسطر جديدة وتستمر سلسلتك",
+  "en {\"unit\":\"fewCards\"}": "For your streak · a few cards",
+  "ar {\"unit\":\"fewCards\"}": "بطاقات قليلة وتستمر سلسلتك"
  },
  "w.antsy2": {
-  "en {\"unit\":\"pages\",\"pages\":1}": "Tonight or 1 page tomorrow",
-  "ar {\"unit\":\"pages\",\"pages\":1}": "الليلة، أو صفحة واحدة غدًا",
-  "en {\"unit\":\"pages\",\"pages\":2}": "Tonight or 2 pages tomorrow",
-  "ar {\"unit\":\"pages\",\"pages\":2}": "الليلة، أو صفحتان غدًا",
-  "en {\"unit\":\"pages\",\"pages\":0.5}": "Tonight or half a page tomorrow",
-  "ar {\"unit\":\"pages\",\"pages\":0.5}": "الليلة، أو نصف صفحة غدًا",
-  "en {\"unit\":\"lessThanPage\"}": "Tonight or less than a page tomorrow",
-  "ar {\"unit\":\"lessThanPage\"}": "الليلة، أو أقل من صفحة غدًا",
-  "en {\"unit\":\"minutes\",\"minutes\":10}": "Tonight or 10 minutes tomorrow",
-  "ar {\"unit\":\"minutes\",\"minutes\":10}": "الليلة، أو ١٠ دقائق غدًا",
-  "en {\"unit\":\"newLines\",\"lines\":3}": "Tonight or 3 new lines tomorrow",
-  "ar {\"unit\":\"newLines\",\"lines\":3}": "الليلة، أو ٣ أسطر جديدة غدًا",
-  "en {\"unit\":\"fewCards\"}": "Tonight or a few cards tomorrow",
-  "ar {\"unit\":\"fewCards\"}": "الليلة، أو بطاقات قليلة غدًا"
+  "en {\"unit\":\"pages\",\"pages\":1}": "Keep your streak · 1 page",
+  "ar {\"unit\":\"pages\",\"pages\":1}": "لسلسلتك الليلة · صفحة واحدة",
+  "en {\"unit\":\"pages\",\"pages\":2}": "Keep your streak · 2 pages",
+  "ar {\"unit\":\"pages\",\"pages\":2}": "لسلسلتك الليلة · صفحتان",
+  "en {\"unit\":\"pages\",\"pages\":0.5}": "Keep your streak · half a page",
+  "ar {\"unit\":\"pages\",\"pages\":0.5}": "لسلسلتك الليلة · نصف صفحة",
+  "en {\"unit\":\"lessThanPage\"}": "Keep your streak · less than a page",
+  "ar {\"unit\":\"lessThanPage\"}": "لسلسلتك الليلة · أقل من صفحة",
+  "en {\"unit\":\"minutes\",\"minutes\":10}": "Keep your streak · 10 minutes",
+  "ar {\"unit\":\"minutes\",\"minutes\":10}": "لسلسلتك الليلة · ١٠ دقائق",
+  "en {\"unit\":\"newLines\",\"lines\":3}": "Keep your streak · 3 new lines",
+  "ar {\"unit\":\"newLines\",\"lines\":3}": "لسلسلتك الليلة · ٣ أسطر جديدة",
+  "en {\"unit\":\"fewCards\"}": "Keep your streak · a few cards",
+  "ar {\"unit\":\"fewCards\"}": "لسلسلتك الليلة · بطاقات قليلة"
+ },
+ "w.antsy.short": {
+  "en": "Keep your streak by midnight",
+  "ar": "وِرد الليلة يُبقي سلسلتك"
  },
  "w.rest": {
   "en": "Make up till 12:30 PM tomorrow",
@@ -7488,7 +7492,7 @@
   "ar": "وِرد الأمس يُحتسب حتى ١٢:٣٠ م"
  },
  "w.makeup.last": {
-  "en": "Make up till 12:30 PM",
+  "en": "Yesterday's wird till 12:30 PM",
   "ar": "قضاء وِرد الأمس حتى ١٢:٣٠ م"
  },
  "w.earnback": {
@@ -7972,7 +7976,7 @@
   "ar": "استعداد، انطلاق..."
  },
  "w.rest.z1": {
-  "en": "Night! Make up till 12:30 PM",
+  "en": "Make up tomorrow till 12:30 PM",
   "ar": "نوم هانئ. يُقضى غدًا ١٢:٣٠ م"
  },
  "w.rest.z2": {
@@ -8012,8 +8016,8 @@
   "ar": "قاعدة ذكية: ما زال مفتوحًا"
  },
  "w.makeup.z5": {
-  "en": "Rescue window: till 12:30 PM",
-  "ar": "إنقاذ وِرد الأمس قبل ١٢:٣٠ م"
+  "en": "Yesterday counts till 12:30 PM",
+  "ar": "وِرد الأمس قبل ١٢:٣٠ م"
  },
  "w.makeup.z6": {
   "en": "Two days, one morning",

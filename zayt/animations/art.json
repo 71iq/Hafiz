@@ -305,6 +305,18 @@
         "beige": "S/panicked.webp",
         "dark": "S/panicked.webp",
         "amoled": "S/panicked.webp"
+      },
+      "hopeful": {
+        "light": "S/hopeful.webp",
+        "beige": "S/hopeful.webp",
+        "dark": "S/hopeful.webp",
+        "amoled": "S/hopeful.webp"
+      },
+      "curious": {
+        "light": "S/curious.webp",
+        "beige": "S/curious.webp",
+        "dark": "S/curious.webp",
+        "amoled": "S/curious.webp"
       }
     },
     "M": {

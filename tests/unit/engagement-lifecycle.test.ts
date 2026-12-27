@@ -135,13 +135,13 @@ const RULES: readonly Rule[] = [
   })),
   {
     id: "5.3.distress-pose.widget", wp: "WP-04",
-    spec: "Only the three approved deadline faces may show, with a visible streak that would break or go on hold",
+    spec: "Only an adult with a visible streak that would break or go on hold sees the deadline faces",
     check: (c) => c.widgetToday.en.filter((e) => {
       const family = poseFamily(e.pose);
       if (family !== "deadline") return family === "distress";
       const at = new Date(Math.max(e.startsAt, c.now.getTime()));
       const { afterDeadline } = c.oracle.specStakeAt(at);
-      return !c.fixture.showStreak || (afterDeadline !== "restart" && afterDeadline !== "hold");
+      return c.fixture.profile === "child" || !c.fixture.showStreak || (afterDeadline !== "restart" && afterDeadline !== "hold");
     })
       .map((e) => `widget ${hhmmOf(c.clock, new Date(Math.max(e.startsAt, c.now.getTime())))} pose ${e.pose}`),
   },

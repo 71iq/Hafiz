@@ -188,7 +188,7 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
 });
 
 describe("engagement 4.3 levels, change points, budget, picks, and basics", () => {
-  it.each(["self", "child"] as const)("restores all three deadline faces for %s without changing reminder text or taps", (profile) => {
+  it.each(["self", "child"] as const)("respects the deadline expression policy for %s without changing reminder text or taps", (profile) => {
     const sleep = profile === "child" ? 20 : 23;
     const history = [...days("done", "2026-11-10", "2026-11-19"), ...days("grace", "2026-11-20", "2026-11-21")];
     const options = { profile, zaytTalks: false, sleepMinutes: sleep * 60, days: [...history, ...days("done", "2026-11-22", "2026-11-22")], now: at(D, 6) };
@@ -198,7 +198,9 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
       const end = makeUp ? at(D, 12, 30) : at(D, sleep);
       const moments = [4, 2, 1].map((h) => new Date(end.getTime() - h * 60 * MINUTE));
       const timeline = build(input);
-      expect(moments.map((t) => entryAt(timeline, t).pose)).toEqual(faces);
+      const poses = moments.map((t) => entryAt(timeline, t).pose);
+      if (profile === "self") expect(poses).toEqual(faces);
+      else for (const pose of poses) expect(faces).not.toContain(pose);
       const withoutArt = build({ ...input, showZayt: false });
       for (const t of moments) {
         const { line, tap, flame, level, contentDescription } = entryAt(withoutArt, t);
@@ -215,6 +217,30 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
       const protectedDay = build({ ...options, days: protectedDays });
       for (const e of entriesOn(protectedDay, D)) expect(faces).not.toContain(e.pose);
     }
+  });
+
+  it.each(["en", "ar"] as const)("separates grace, an at-risk streak and yesterday in %s", (language) => {
+    const history = [...days("done", "2026-11-10", "2026-11-19"), ...days("grace", "2026-11-20", "2026-11-21")];
+    const now = at(D, 22, 30);
+    const run = [...history, ...days("done", "2026-11-22", "2026-11-22")];
+    const grace = build({ language, now, days: days("done", "2026-09-01", "2026-11-22") }).entries[0];
+    const risk = build({ language, now, days: run }).entries[0];
+    const yesterday = build({ language, now: at(D, 11, 45), days: history }).entries[0];
+    expect(grace.line).toMatch(/grace|السماح/i);
+    expect(risk.line).toMatch(/streak|سلسل/i);
+    expect(yesterday.line).toMatch(/yesterday|الأمس/i);
+    for (const entry of [grace, risk, yesterday]) expect(entry.contentDescription).toContain(entry.line);
+    expect(yesterday.line).toMatch(/12:30|١٢:٣٠/);
+    const hidden = build({ language, now, days: run, showNumbers: false }).entries[0];
+    expect(hidden.contentDescription).not.toMatch(/[0-9٠-٩]/);
+  });
+
+  it("switches the ordinary practice pose at local noon without changing the action", () => {
+    const t = build({ now: at(D, 8), days: days("done", "2026-11-11", "2026-11-22") });
+    const morning = entryAt(t, at(D, 11, 59));
+    expect(morning).toMatchObject({ state: "open_day", level: "calm", pose: "rest" });
+    expect(entryAt(t, at(D, 12))).toMatchObject({ level: "calm", pose: "wave", tap: morning.tap });
+    expect(entryAt(t, at(D, 18)).level).toBe("steady");
   });
 
   it("advances the first-day and earn-back poses with their level", () => {

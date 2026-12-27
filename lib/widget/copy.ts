@@ -13,7 +13,6 @@ import { welcomeBackTier } from "@/lib/engagement/welcome-back";
 import {
   type ForecastPlan,
   fullMinimum,
-  makeUpStep,
   minimumLeft,
   stepAmountOn,
   stepIsOtherPath,
@@ -95,7 +94,7 @@ export type WidgetCopyInput = Readonly<{
   showZayt: boolean;
   zaytTalks?: boolean;
   showNumbers: boolean;
-  /** The saved minimum wird, for {{step}} and {{makeUpStep}}; 1 page or 5 minutes when left out. */
+  /** The saved minimum wird, for {{step}}; 1 page or 5 minutes when left out. */
   minimum?: Readonly<{ pages: number; minutes: number }>;
   /** LR-6: a lighter week; each entry date weighs its own minimum (minimumOn). */
   lighter?: LighterStart | null;
@@ -530,7 +529,7 @@ const FAMILIES = {
   // Stake evenings name the step or the deadline in both voices; the pose carries Zayt's mood.
   graceStake: lineFamily("graceStake", ["w.graceStake", "w.graceStake2"], "w.graceStake.short"),
   eager: lineFamily("eager", ["w.eager2"], "w.eager"),
-  antsy: lineFamily("antsy", ["w.antsy", "w.antsy2"], "w.eager"),
+  antsy: lineFamily("antsy", ["w.antsy", "w.antsy2"], "w.antsy.short"),
   // w.rest needs tomorrow's cutoff; without it the step for today follows (steady).
   rest: lineFamily("rest", ["w.rest"], null, ["w.rest.z1"]),
   makeup: lineFamily("makeup", ["w.makeup"], "w.makeup.plain"),
@@ -817,7 +816,6 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const stepLeft = progress && !stepIsOtherPath(shared) ? minimumLeft(minimum, tally, unit) : null;
   const values: CopyValues = {
     step: showNumbers ? (stepLeft ?? shared) : null,
-    makeUpStep: showNumbers ? makeUpStep(minimum, minimumOn(saved, input.lighter, addDays(date, 1)), unit) : null,
     time: !showNumbers
       ? null
       : h.kind === "make_up_open"
@@ -833,6 +831,9 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     "path.short": pathShort,
   };
   const morning = clock.minutesOf(at) < NOON;
+  // Use existing launcher layers so installed widgets need no schema upgrade.
+  // An open morning stretches, then the afternoon tilts into a one-handed wave.
+  const dayPose = state === "open_day" && poseSet === "calm" ? (morning ? "rest" : "wave") : null;
   const lineOptions = {
     language,
     showStreak,
@@ -921,6 +922,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     state === "earn_back_open" ||
     state === "earn_back_done" ||
     chosenFamily?.id === "graceStake" ||
+    chosenFamily?.id === "antsy" ||
     chosenFamily?.id === "left" ||
     chosenFamily?.id === "eve" ||
     chosenFamily?.id === "near" ||
@@ -1030,7 +1032,9 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       state,
       level: entryLevel,
       scene,
-      pose: input.showZayt ? (expression ?? widgetPose(monthMetToday ? "milestone" : poseSet, date, scene)) : null,
+      pose: input.showZayt
+        ? (expression ?? dayPose ?? widgetPose(monthMetToday ? "milestone" : poseSet, date, scene))
+        : null,
       flame,
       tier: Math.min(WIDGET_MAX_TIER, facts.lifetimeTier),
       count,

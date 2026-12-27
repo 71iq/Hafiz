@@ -6,9 +6,9 @@ import { androidRes, cache, save, sharp } from "../../zayt/studio/common.mjs";
 import { blend, idlePose, sample, stillPose } from "../../zayt/studio/poses.mjs";
 
 const art = {
-  idle: "rest",
-  idle_wave: "wave",
-  warm: "attentive",
+  idle: "hopeful",
+  idle_wave: "curious",
+  warm: "focused",
   warm_wave: "open",
   glow: "glow",
   eager: "focused",
@@ -34,12 +34,9 @@ function held(name) {
     Object.assign(p.face, stillPose("focused").face, { gaze: p.face.gaze });
   }
   if (name === "warm_wave" || name === "glow") {
-    p.face.joy = 0;
-    p.face.smile = 0.35;
-  }
-  if (name === "idle_wave") {
-    p.face.joy = 0;
-    p.arms[0] = 112;
+    p.face = stillPose("focused").face;
+    p.lean = name === "glow" ? 0.038 : -0.05;
+    p.arms = name === "glow" ? [50, 37] : [74, 54];
   }
   return p;
 }
@@ -71,14 +68,16 @@ for (const [name, layer] of [
   ["idle_wave", "idle_wave_loop"],
   ["warm", "idle_warm_loop"],
 ]) {
-  const glance = held(name);
-  glance.face.gaze += 0.074;
-  glance.spin += 0.106;
-  glance.leaf += 7;
+  // Sample the same stretch, head tilt and nod as Home. Reuse the return frames.
+  const beat = name === "idle" ? 1.12 : 1.22;
+  const glance = idlePose(art[name], beat);
+  const middle = register(name + "_turn", idlePose(art[name], beat * 0.69));
   const eye = blink(name);
   clip(layer, [
     [frame(name), 2400],
-    [register(name + "_glance", glance), 600],
+    [middle, 170],
+    [register(name + "_glance", glance), 530],
+    [middle, 190],
     [frame(name), 1000],
     [eye, 160],
     [frame(name), 3300],
@@ -115,7 +114,7 @@ for (const name of ["warm", "warm_wave", "glow", "eager", "lean_in", "bounce_up"
 for (const name of ["done", "milestone"]) {
   const rising = [0.65, 1.13, 1.58, 2].map((t, i) => {
     const p = idlePose(art[name], t);
-    if (name === "done") p.face.eyeArc = i === 2 ? 0 : 1;
+    if (name === "done" && i === 0) p.face.eyeArc = 0;
     return [register(name + "_breath_" + i, p), [375, 345, 455, 465][i]];
   });
   const breath = [
@@ -168,12 +167,8 @@ for (const [name, durations] of Object.entries({
 })) {
   const poses = [frame(name)];
   for (const [i, weight] of [0.53, 1, 0.38].entries()) {
-    const p = held(name);
-    p.face.gaze += weight * (name === "worried" ? -0.073 : 0.081);
-    p.face.eyeY += 0.029 * weight;
-    p.height += 0.025 * weight;
-    p.leaf -= weight * 10;
-    p.lean += 0.037 * weight;
+    const beat = name === "anxious" ? 1.72 : 1;
+    const p = blend(held(name), idlePose(art[name], beat), weight);
     poses.push(register(name + "_look_" + i, p));
   }
   clip(

@@ -219,7 +219,7 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
     expect(problems).toEqual([]);
     const stake = entryFor("open_evening");
     expect(stake.level).toBe("eager");
-    expect(["Keep grace: 1\u00a0page", "Tonight or 2\u00a0pages tomorrow"]).toContain(stake.line);
+    expect(["Save a grace day · 1\u00a0page", "Keep a grace day · 1\u00a0page"]).toContain(stake.line);
   });
 
   it("handles Show streak off, milestones, month ring/goal, prayer next sitting, partial progress, memorize step, and full/eve lines", () => {
