@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export const palettes = { lemon: [244, 207, 70], muted: [237, 206, 89], gold: [251, 171, 20] };
+export const palettes = { lemon: [244, 207, 70], muted: [237, 206, 89], gold: [255, 203, 31] };
 
 function studioReflection() {
   const width = 384,
@@ -61,8 +61,7 @@ export function oilMaterial(body, reflection) {
       sweep: -2,
       sweepGain: 1,
       drift: 0,
-      breathHeight: 0,
-      baseWidth: 0,
+      slices: null,
       chest: 0,
     }).map(([key, value]) => [key, { value }]),
   );
@@ -70,66 +69,145 @@ export function oilMaterial(body, reflection) {
     uniforms,
     transparent: true,
     premultipliedAlpha: true,
-    vertexShader: `varying vec3 p; varying vec3 n; uniform float breathHeight,baseWidth; void main(){p=position;vec3 surface=position;vec3 norm=normal;
-      if(breathHeight>0.){float u=clamp((p.y-1.36)/1.38,0.,1.);float width=1.+baseWidth*(1.-smoothstep(.45,.85,p.y));float height=1.+breathHeight*2.55*(6.*u*(1.-u))/1.38;surface.x*=width;surface.y+=breathHeight*2.55*u*u*(3.-2.*u);surface.z/=width*height;norm=normal/vec3(width,height,1./(width*height));}
-      n=normalMatrix*norm; gl_Position=projectionMatrix*modelViewMatrix*vec4(surface,1.);}`,
+    vertexShader: `varying vec3 p; varying vec3 n; varying mat3 normals;
+    void main(){
+      p=position;
+      normals=normalMatrix;
+      n=normalMatrix*normal;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
     fragmentShader: `precision highp float;
     varying vec3 p; varying vec3 n;
-    uniform sampler2D reflection; uniform vec3 oil;
+    varying mat3 normals;
+    uniform sampler2D slices,reflection; uniform vec3 oil;
     uniform float body,joy,eyeArc,wink,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,browLift,mouthCurve,smile,roundMouth,tremble,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
     float bell(vec2 v){return exp(-dot(v,v));}
     float ink(float distance){float aa=max(fwidth(distance)*.60,.0006);return 1.-smoothstep(-aa,aa,distance);}
+    // Trace from the front skin to the far side of the deformed drop. The
+    // studio lights are baked into the transparent renders, never the scene.
+    const float ior=1.469;
+    vec4 section(float y){
+      float u=clamp((y-.185)/2.584,0.,1.);
+      return texture2D(slices,vec2((.5+511.*u)/512.,.5));
+    }
+    vec3 exitRay(vec3 inside,out float distance,out float trapped){
+      vec3 ray=transpose(normals)*inside;
+      float nearT=0., farT=3.7;
+      for(int j=0;j<9;j++){
+        float t=(nearT+farT)*.5;
+        vec3 q=p+t*ray;
+        vec4 ring=section(q.y);
+        vec2 delta=q.xz-vec2(ring.y,0.);
+        if(dot(delta,delta)<ring.x*ring.x)nearT=t;
+        else farT=t;
+      }
+      distance=(nearT+farT)*.5;
+      vec3 q=p+ray*distance;
+      vec4 ring=section(q.y);
+      vec2 radial=normalize(q.xz-vec2(ring.y,0.)+vec2(1.e-6,0.));
+      vec3 back=normalize(normals*vec3(radial.x*ring.z,ring.w,radial.y*ring.z));
+      float cosI=max(0.,dot(inside,back));
+      float k=1.-ior*ior*(1.-cosI*cosI);
+      trapped=1.-smoothstep(-.24,.32,k);
+      vec3 outDir=ior*inside-(ior*cosI-sqrt(max(k,0.)))*back;
+      return mix(outDir,reflect(inside,back),trapped);
+    }
+    float panel(vec3 r){
+      return texture2D(reflection,vec2(atan(r.x,r.z)/6.283185+.5+drift,asin(clamp(r.y,-1.,1.))/3.141593+.5)).r;
+    }
+    vec3 bubble(vec2 d,float radius){
+      vec2 uv=d/radius;
+      float disc=ink(length(d)-radius);
+      float rim=smoothstep(.54,.95,length(uv));
+      return disc*(vec3(.24,.225,.145)*rim+vec3(.68,.57,.31)*bell((uv+vec2(.26,.34))/.43)-vec3(.16,.12,.02)*(1.-rim));
+    }
+    float sq(float x){return x*x;}
     void main(){
       vec3 normal=normalize(n); float depth=max(normal.z,0.);
-      vec3 reflected=reflect(vec3(0.,0.,-1.),normal);
-      float env=texture2D(reflection,vec2(atan(reflected.x,reflected.z)/6.283185+.5+drift,asin(clamp(reflected.y,-1.,1.))/3.141593+.5)).r;
-      float key=max(dot(normal,normalize(vec3(-.62,.86,.60))),0.);
-      float fill=max(dot(normal,normalize(vec3(.7,.17,.92))),0.);
-      // Golden oil has a pale transmitted core, an amber meniscus and a thin reflected rim.
-      float pathLength=1.-smoothstep(.1,1.,depth);
-      float topLight=smoothstep(-.65,.85,normal.y);
-      float backlit=smoothstep(.55,.85,normal.x)*smoothstep(-.7,.15,normal.y);
-      vec3 amber=vec3(.86,.33,.021);
-      vec3 c=mix(amber,oil+vec3(.02,.015,.0),.08+.92*depth);
-      c=mix(c,vec3(1.,.84,.22),.46*topLight+.16*key);
-      c=mix(c,vec3(1.,.57,.06),.36*(1.-topLight));
-      c=mix(c,vec3(.78,.29,.0),.66*pathLength);
-      c=mix(c,vec3(1.,.776,.162),.63*bell(vec2((depth-.51)/.104,(normal.y+.186)/.8)));
-      c+=vec3(.12,.112,.08)*key + vec3(.03,.04,.01)*fill;
-      c=mix(c,vec3(1.,.88,.37),.82*backlit);
-      c=mix(c,vec3(1.,.92,.47),.83*bell(vec2((depth-.24)/.11,(normal.y-.19)/.91)));
-      c=mix(c,vec3(.76,.29,.025),.78*(1.-smoothstep(.04,.17,depth)));
+      vec3 incident=vec3(0.,0.,-1.);
+      vec3 reflected=reflect(incident,normal);
+      float env=panel(reflected);
+      float facing=max(0.,dot(normal,normalize(vec3(-.54,.78,.47))));
+      float fresnel=.036+.964*pow(1.-depth,5.);
+      float rim=1.-smoothstep(.06,.31,depth);
+      // Short paths look yellow-green. Absorption takes out the blue and
+      // warms the thicker belly. Keep a saturated gold window behind the eyes.
+      vec3 c=mix(vec3(.48,.42,.018),oil,.30+.70*depth);
       if(body<.5){
-        c*=.83+.14*key+.045*fill;
-        float softbox=bell(vec2((normal.x+.43)/.32,(normal.y-.60)/.24));
-        c=mix(c,vec3(1.,.945,.72),.76*softbox+.14*env);
-      }
-      if(body>.5){
-        float streakX=normal.x+.55-.07*normal.y;
-        float box=bell(vec2(streakX/.08,(normal.y-.556)/.135))*smoothstep(1.64,1.88,p.y);
-        float lobe=bell(vec2(streakX/.28,(normal.y-.53)/.28));
-        float fleck=bell(vec2((streakX-.214)/.052,(normal.y-.49)/.044))*smoothstep(1.73,1.85,p.y)*(1.-smoothstep(2.04,2.16,p.y));
-        float transmitted=bell(vec2((normal.x+.17)/.68,(normal.y+.18)/.67));
-        c=mix(c,vec3(1.,.864,.315),.65*transmitted);
-        c*=1.-vec3(.065,.165,.23)*smoothstep(.24,.92,-normal.y);
-        float reflectedFloor=bell(vec2((depth-.353)/.186,(normal.y+.91)/.22));
-        c=mix(c,vec3(1.,.79,.23),.875*reflectedFloor);
-        c=mix(c,vec3(1.,.95,.71),min(.73,lobe*.56+.49*env));
-        c=mix(c,vec3(1.,1.,.941),.95*smoothstep(.13,.36,box+fleck));
-        float pool=bell(vec2((normal.x-.54)/.42,(normal.y+.58)/.32));
-        float focus=bell(vec2((normal.x-.57)/.31,(normal.y+.62)/.108));
-        c=mix(c,vec3(1.,.81,.19),pool*.96);
-        float bounce=bell(vec2((normal.y+.725-.29*normal.x)/.14,(normal.x-.65)/.29));
-        c=mix(c,vec3(1.,.921,.441),bounce*.82);
-        c=mix(c,vec3(1.,.973,.718),focus*.9);
-        c=mix(c,vec3(1.,.931,.532),.52*bell(vec2((depth-.46)/.09,(normal.y+.35)/.34)));
-        c=mix(c,vec3(.67,.26,.016),.56*smoothstep(2.46,2.77,p.y));
+        float glaze=bell(vec2((depth-.61)/.064,(normal.y-.04)/.73));
+        float wrap=bell(vec2((depth-.4)/.10,normal.y*.86));
+        c*=.85+.12*normal.y+.15*facing;
+        c=mix(c,vec3(.619,.561,.001),.82*exp(-sq((depth-.345)/.126)));
+        c=mix(c,vec3(1.,.77,.067),.75*smoothstep(.55,.95,depth));
+        c+=vec3(.17,.15,.075)*glaze;
+        c+=vec3(.36,.44,.15)*bell(vec2((normal.x-.43)/.44,(normal.y+.65)/.11));
+        c+=vec3(.3,.27,.05)*wrap;
+        c=mix(c,vec3(1.,.98,.75),.72*env+.87*bell(vec2((normal.x+.41)/.25,(normal.y-.62)/.17)));
+        c=mix(c,vec3(.53,.47,.023),.7*rim);
+      } else {
+        float distance,trapped;
+        vec3 inside=refract(incident,normal,1./ior);
+        vec3 outDir=exitRay(inside,distance,trapped);
+        vec3 transmission=exp(-vec3(.061,.30,1.77)*distance);
+        float horizon=smoothstep(-.60,.44,outDir.y-.24*outDir.x);
+        vec3 light=mix(vec3(.73,.82,.32),vec3(1.22,1.13,.88),horizon);
+        float coreDepth=smoothstep(.34,1.,depth);
+        c=light*transmission*mix(vec3(.83,1.,.66),oil*vec3(1.075,1.45,3.9),coreDepth);
+        c=mix(c,vec3(.58,.637,.015),.58*trapped);
+        float shoulder=smoothstep(1.42,2.66,p.y);
+        float edge=1.-smoothstep(.32,.85,depth);
+        c=mix(c,vec3(.29,.483,.001),.48*shoulder+.25*edge);
+        c=mix(c,vec3(1.,.841,.05),.34*coreDepth);
+        // A grove-coloured strip and the sunlit floor, seen through the rear interface.
+        float line=outDir.y-.21*outDir.x+.14*normal.x;
+        float arc=exp(-sq((line+.37)/.105));
+        float grove=exp(-sq((line+.14)/.21));
+        c*=1.-vec3(.19,.10,.06)*grove*(.42+.58*edge);
+        c+=vec3(.29,.245,.096)*arc*(.32+.68*edge);
+        c+=vec3(.125,.112,.045)*bell(vec2((normal.x+.25)/.48,(normal.y-.13)/.22));
+        // Internal return from the base, and a focused band opposite the key.
+        float bottom=smoothstep(.1,.87,-normal.y);
+        float focus=bell(vec2((outDir.y-.59-.18*outDir.x)/.135,(outDir.x+.42)/.57));
+        float crescent=bell(vec2((normal.y+.76-.25*normal.x)/.078,(normal.x-.36)/.59));
+        float caustic=clamp(.75*focus+.9*crescent+.36*bottom,0.,1.);
+        c=mix(c,vec3(.942,.561,.003),bottom*.72);
+        c=mix(c,vec3(1.,.941,.268),caustic*.76);
+        c+=vec3(.15,.115,.025)*panel(outDir);
+        // A dark meniscus separated from the pale outer reflection.
+        float lip=exp(-sq((depth-.325)/.118));
+        float thread=exp(-sq((depth-.18)/.074));
+        c*=1.-vec3(.59,.59,.42)*lip;
+        c=mix(c,vec3(1.,.99,.605),thread*(.51+.37*facing));
+        c=mix(c,vec3(.47,.39,.017),.77*rim);
+        float streakX=normal.x+.56-.085*normal.y;
+        float box=bell(vec2(streakX/.071,(normal.y-.545)/.17))*smoothstep(1.62,1.85,p.y);
+        float lobe=bell(vec2(streakX/.29,(normal.y-.54)/.29));
+        float fleck=bell(vec2((streakX-.205)/.05,(normal.y-.485)/.052))*smoothstep(1.66,1.83,p.y)*(1.-smoothstep(2.02,2.14,p.y));
+        float rimLight=bell(vec2((depth-.48)/.07,(normal.y-.09)/.67));
+        c=mix(c,vec3(1.,.997,.765),.54*rimLight);
+        c=mix(c,vec3(1.,.994,.755),min(.9,lobe*.42+env*(.67+fresnel)));
+        c=mix(c,vec3(1.,1.,.96),.98*smoothstep(.09,.36,box+fleck));
+        c=mix(c,vec3(.92,.967,.54),fresnel*(.22+.59*facing));
+        float blade=bell(vec2((normal.x-.744+.05*normal.y)/.066,(normal.y-.385)/.41));
+        float glintLine=bell(vec2((depth-.585-.05*normal.y)/.032,(normal.y-.32)/.32));
+        c=mix(c,vec3(1.,1.,.81),.74*blade+.39*glintLine);
+        c=mix(c,vec3(1.,1.,.86),.8*bell(vec2((depth-.28)/.04,(normal.y+.2)/.60)));
+        c=mix(c,vec3(1.,.966,.72),.71*bell(vec2((normal.x+.57)/.23,(normal.y+.65)/.06)));
+        c=mix(c,vec3(1.,.996,.71),.72*bell(vec2((normal.x-.58)/.26,(normal.y+.58)/.054)));
+        // The second reflection curls around the pool of light near the base.
+        float arcHeight = normal.y + .79 - .225*normal.x;
+        float causticEdge = exp(-sq(arcHeight/.026))*smoothstep(-.34,.59,normal.x);
+        c=mix(c,vec3(1.,1.,.88),causticEdge*.89);
+        float warmPool = bell(vec2((normal.x+.39)/.45,(normal.y+.57)/.29));
+        c=mix(c,vec3(.83,.415,.018),.46*warmPool);
+        float shimmer = bell(vec2((normal.x+.64)/.26,(normal.y+.686)/.023));
+        c+=vec3(.44,.27,.12)*shimmer;
+        c=mix(c,vec3(1.,1.,.84),.74*bell(vec2((normal.x-.656+.16*normal.y)/.026,(normal.y-.56)/.11)));
         // Suspended flecks catch the light below the surface. They stay in object space on a turn.
-        vec2 mote=p.xy+vec2(.016*normal.x,.047*drift);
-        float air=min(length(mote-vec2(.678,.661))-.032,length(mote-vec2(.592,.579))-.014);
-        air=min(air,length(mote-vec2(-.73,1.46))-.025);
-        air=min(air,length(mote-vec2(.471,1.889))-.019);
-        c=mix(c,vec3(1.,.986,.715),.67*ink(air));
+        vec2 mote=p.xy+vec2(.036*normal.x,.08*drift);
+        c+=bubble(mote-vec2(.671,.67),.032)+bubble(mote-vec2(.587,.59),.014);
+        c+=bubble(mote-vec2(-.695,1.47),.023)+bubble(mote-vec2(.441,1.906),.019);
+        c+=bubble(mote-vec2(-.467,.54),.012)+bubble(mote-vec2(.622,.739),.008);
         float latitude=p.y+.23*(1.-depth)+.13*p.x*p.x-.040*normal.x;
         float band=sweepGain*(1.-smoothstep(0.,.31,abs(latitude-sweep)))*smoothstep(.04,.5,depth);
         float faceZone=smoothstep(.72,.91,p.y)*(1.-smoothstep(1.43,1.63,p.y));
@@ -201,7 +279,9 @@ export function oilMaterial(body, reflection) {
           c=mix(c,mix(vec3(.202,.066,.047),vec3(1.,.402,.34),tongue),mouth);
         }
       }
-      float opacity=1.-.09*pow(1.-depth,3.); gl_FragColor=vec4(clamp(c,0.,1.)*opacity,opacity);
+      // Retain contrast on dark surfaces while letting the background tint the oil.
+      float opacity=1.-(.13+.27*body)*pow(1.-depth,2.)-(.09+.18*body)*exp(-sq((depth-.50)/.135));
+      gl_FragColor=vec4(clamp(c,0.,1.)*opacity,opacity);
     }`,
   });
 }

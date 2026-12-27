@@ -1,40 +1,9 @@
 import { sparkTracks, sparkleAt } from "./spark-tracks.mjs";
 import * as THREE from "three";
+import { oilDrop } from "./drop.mjs";
 import { oilMaterial, palettes, studioReflection } from "./oil.mjs";
 
 const point = (coords) => new THREE.Vector3(...coords);
-function oilDrop() {
-  const profile = new THREE.CurvePath();
-  const segments = [
-    [
-      [0, 0.185],
-      [0.56, 0.178],
-      [0.98, 0.442],
-      [0.98, 1.12],
-    ],
-    [
-      [0.98, 1.12],
-      [0.98, 1.84],
-      [0.46, 2.04],
-      [0.239, 2.365],
-    ],
-    [
-      [0.239, 2.365],
-      [0.123, 2.535],
-      [0.077, 2.664],
-      [0.066, 2.715],
-    ],
-    [
-      [0.066, 2.715],
-      [0.05, 2.76],
-      [0.032, 2.769],
-      [0, 2.769],
-    ],
-  ];
-  for (const control of segments)
-    profile.add(new THREE.CubicBezierCurve(...control.map((pair) => new THREE.Vector2(...pair))));
-  return new THREE.LatheGeometry(profile.getPoints(38), 112);
-}
 function tube(parent, path, radius, material) {
   const curve = new THREE.CatmullRomCurve3(path.map(point));
   const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, radius, 10, false), material);
@@ -110,25 +79,31 @@ function blade(length, width) {
   const positions = [],
     colors = [],
     indices = [],
-    segments = 40,
-    ribs = 12;
+    segments = 88,
+    ribs = 28;
   for (let row = 0; row <= segments; row++)
     for (let col = 0; col <= ribs; col++) {
       const u = row / segments,
         v = (col / ribs) * 2 - 1,
-        shape = Math.pow(Math.max(0.0002, Math.sin(Math.PI * u)), 0.71) * (1.1 - 0.21 * u);
+        shape = Math.pow(Math.max(0, Math.sin(Math.PI * u)), 0.8) * (1.19 - 0.38 * u);
       const across = width * 0.5 * v * shape;
+      // A folded blade with a turned-down edge and a small twist at the tip.
+      const edge = Math.pow(Math.abs(v), 6);
+      const curl = 0.044 * Math.sin(Math.PI * u) - 0.045 * u ** 4;
       positions.push(
         length * u,
-        across + 0.038 * Math.sin(Math.PI * u),
-        0.095 * Math.sin(Math.PI * u) + width * (1 - Math.abs(v)) * 0.28 * shape + across * (u - 0.5) * 1.7,
+        across + curl,
+        0.082 * Math.sin(Math.PI * u) +
+          width * (0.18 * (1 - Math.abs(v)) - 0.067 * edge) * shape +
+          across * (u - 0.32) * 1.45,
       );
-      const midrib = Math.exp(-Math.abs(v) * 30) * shape,
-        pale = Math.max(0, -v) * 0.3;
-      const vein = 0.02 * Math.pow(0.5 + 0.5 * Math.cos((u - 0.16 * Math.abs(v)) * Math.PI * 28), 8) * shape;
-      const color = new THREE.Color("#175837")
-        .lerp(new THREE.Color("#a0d435"), 0.06 + 0.72 * u ** 1.5 + 0.1 * v)
-        .lerp(new THREE.Color("#e3ee7b"), midrib * 0.69 + pale * 0.49 + vein);
+      const midrib = Math.exp(-Math.abs(v) * 29) * Math.sin(Math.PI * u) ** 0.35;
+      const silver = Math.max(0, -v) * (0.48 + 0.25 * u);
+      const vein = 0.064 * Math.pow(0.5 + 0.5 * Math.cos((u - 0.14 * Math.abs(v)) * Math.PI * 22), 5) * shape;
+      const color = new THREE.Color("#12533b")
+        .lerp(new THREE.Color("#89bc42"), 0.09 + 0.58 * u ** 1.5 + 0.14 * v)
+        .lerp(new THREE.Color("#c9e6c8"), silver * 0.7 + edge * 0.205)
+        .lerp(new THREE.Color("#d9dc92"), midrib * 0.88 + vein);
       colors.push(color.r, color.g, color.b);
       if (row < segments && col < ribs) {
         const start = row * (ribs + 1) + col;
@@ -140,10 +115,15 @@ function blade(length, width) {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  return new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.57 }),
-  );
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.43 });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      if(!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47,.55,.34), .62);`,
+    );
+  };
+  return new THREE.Mesh(geo, material);
 }
 function aura(scene, profile) {
   const outline = [
@@ -234,7 +214,9 @@ export function buildRig(scene) {
   const environment = studioReflection(),
     body = oilMaterial(true, environment),
     limb = oilMaterial(false, environment);
-  const drop = new THREE.Mesh(oilDrop(), body);
+  const liquid = oilDrop();
+  body.uniforms.slices.value = liquid.slices;
+  const drop = new THREE.Mesh(liquid.geometry, body);
   drop.scale.z = 0.81;
   torso.add(drop);
   const bark = new THREE.MeshStandardMaterial({ color: 0x70401e, roughness: 0.94 });
@@ -270,8 +252,8 @@ export function buildRig(scene) {
     0.025,
     bark,
   );
-  const large = blade(0.89, 0.377),
-    small = blade(0.66, 0.295);
+  const large = blade(0.92, 0.298),
+    small = blade(0.705, 0.217);
   sprig.add(large, small);
   large.position.set(0.075, 0.156, -0.008);
   small.position.set(0.071, 0.092, 0.018);
@@ -366,10 +348,15 @@ export function buildRig(scene) {
     root.rotation.set(0, pose.spin || 0, (pose.lean || 0) + roll, "ZXY");
     torso.scale.set(pose.width, pose.height, 1 / (pose.width * pose.height));
     torso.position.y = 0.19 * (1 - pose.height) - 0.177 * pose.sit;
-    body.uniforms.breathHeight.value = pose.breathHeight || 0;
-    body.uniforms.baseWidth.value = pose.baseWidth || 0;
-    sprig.position.y = 2.731 + 2.55 * (pose.breathHeight || 0);
-    sprig.rotation.set(0.34 * Math.sin(pose.twirl || 0), pose.twirl || 0, ((pose.twig || 0) * Math.PI) / 180);
+    const bend = pose.bend ?? 0;
+    liquid.shape(pose.pressure ?? 0, bend);
+    sprig.position.x = bend;
+    sprig.visible = !style.bare;
+    sprig.rotation.set(
+      0.34 * Math.sin(pose.twirl || 0),
+      pose.twirl || 0,
+      ((pose.twig || 0) * Math.PI) / 180 - 0.65 * bend,
+    );
     const oil = palettes[style.color ?? "gold"];
     for (const mat of [body, limb]) mat.uniforms.oil.value.set(...oil.map((channel) => channel / 255));
     for (const [key, value] of Object.entries({
@@ -385,8 +372,8 @@ export function buildRig(scene) {
       chest: pose.chest,
     }))
       body.uniforms[key].value = value;
-    large.rotation.set(0.07, -0.09, ((37 + pose.leaf) * Math.PI) / 180);
-    small.rotation.set(-0.16, 0.1, ((-16 + pose.leafFollower) * Math.PI) / 180);
+    large.rotation.set(0.14, -0.09, ((39 + pose.leaf) * Math.PI) / 180);
+    small.rotation.set(-0.32, 0.1, ((-12 + pose.leafFollower) * Math.PI) / 180);
     feet.forEach((foot, index) => {
       const sign = index ? 1 : -1;
       foot.scale.set(0.224 + 0.055 * pose.feet, 0.182 + 0.011 * pose.feet, 0.249 + 0.058 * pose.feet);
