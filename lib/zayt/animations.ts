@@ -38,7 +38,9 @@ export function isZaytPose(name: ZaytRequest["animation"]): name is ZaytPose {
 
 /** Keep the pose recognizable when motion is disabled or a clip has already played. */
 export function zaytPoseStill(tier: "S" | "M", pose: ZaytPose, theme: ZaytTheme | boolean): number {
-  return assetFor(STILLS[tier][pose], theme);
+  // Home-only expressions share their small render in a larger preview.
+  const available: Partial<Record<ZaytPose, Asset>> = STILLS[tier];
+  return assetFor(available[pose] ?? STILLS.S[pose], theme);
 }
 
 /**

@@ -940,6 +940,32 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
     expect([...leaks]).toEqual([]);
   });
 
+  it("changes Home expressions at the widget's exact risk windows and clears concern at the cutoff", () => {
+    const active = caseOf(byId("probe-streak2"));
+    const missed = caseOf(byId("probe-missed1-short"));
+    for (const c of [active, missed]) {
+      const times = c.home(c.now).card.en.times;
+      const cutoff = c === active ? times.sleepDayAt : times.cutoffToday;
+      for (const [hours, face] of [[4, "worried"], [2, "anxious"], [1, "panicked"]] as const) {
+        const at = new Date(cutoff.getTime() - hours * 60 * MINUTE);
+        const prior = new Date(at.getTime() - 1000);
+        const earlier = c.home(prior).card.en;
+        expect(earlier.model.zayt?.art).not.toBe(face);
+        expect(homeNextChange({
+          now: prior, times, eagerStartsAt: earlier.view.deadline.eagerStartsAt, clock: c.clock,
+        })).toEqual(at);
+        for (const language of LANGUAGES) {
+          expect(c.widgetAt(language, at)?.pose).toBe(face);
+          expect(c.home(at).card[language].model.zayt?.art).toBe(face);
+        }
+      }
+      expect(["worried", "anxious", "panicked"]).not.toContain(c.home(cutoff).card.en.model.zayt?.art);
+    }
+    const child = buildCase({ ...byId("probe-streak2"), profile: "child" });
+    const late = new Date(child.home(child.now).card.en.times.sleepDayAt.getTime() - 30 * MINUTE);
+    expect(["worried", "anxious", "panicked"]).not.toContain(child.home(late).card.en.model.zayt?.art);
+  });
+
   it("WP-06: Home Zayt mood matches widget, London winter stake/nonstake, milestone homeNextChange, 5 opens, month impossible, earnback & LS-E", () => {
     const moodProblems: string[] = [];
     for (const fixture of fixtures) {

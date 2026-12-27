@@ -3,12 +3,45 @@
  * when it ends, how it can still be recovered, the phase of the day and how far a surface may
  * escalate. No countdown: surfaces name clock times only (D-60).
  */
+import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import { isStakeKind, type EveningKind } from "@/lib/engagement/evening";
 import type { AfterDeadline, EngagementFacts, Stake, Target } from "@/lib/engagement/facts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+
+const expressionWindows = [
+  [HOUR, "panicked"],
+  [2 * HOUR, "anxious"],
+  [4 * HOUR, "worried"],
+] as const;
+
+/** Both Home and the widget must wake at each expression change, even on a quiet evening. */
+export function expressionBoundaries(times: EngagementTimes): number[] {
+  return expressionWindows.flatMap(([window]) => [
+    times.sleepDayAt.getTime() - window,
+    times.cutoffToday.getTime() - window,
+  ]);
+}
+
+/** A face follows the actual opportunity to avoid a hold or restart. Wording and
+ * the lamp still follow the ordinary escalation rules for each profile. */
+export function deadlineExpression(
+  facts: Pick<EngagementFacts, "afterDeadline">,
+  snapshot: Pick<HabitSnapshot, "headline" | "restToday" | "streak">,
+  times: EngagementTimes,
+  at: Date,
+) {
+  if (facts.afterDeadline !== "hold" && facts.afterDeadline !== "restart") return null;
+  if (snapshot.restToday || snapshot.streak.todayStatus !== null) return null;
+  const { kind } = snapshot.headline;
+  if (kind !== "at_risk" && kind !== "make_up_open") return null;
+  const cutoff = kind === "make_up_open" ? times.cutoffToday : times.sleepDayAt;
+  const left = cutoff.getTime() - at.getTime();
+  if (left <= 0) return null;
+  return expressionWindows.find(([window]) => left <= window)?.[1] ?? null;
+}
 
 /** Phases while today is the target, and while yesterday's make-up is. */
 export type TodayPhase = "morning" | "sitting" | "day" | "evening" | "eager" | "last" | "rest";

@@ -3,7 +3,7 @@ import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { copyMetaOf, copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
-import type { RealDeadline } from "@/lib/engagement/deadline";
+import { deadlineExpression, type RealDeadline } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import type { EveningKind } from "@/lib/engagement/evening";
 import type { MonthGoal } from "@/lib/engagement/month";
@@ -255,24 +255,6 @@ export function widgetLevel(state: WidgetState, deadline: RealDeadline, capStead
     default:
       return "none";
   }
-}
-
-/**
- * The original 4/2/1 hour faces follow the real bedtime or make-up cutoff for every profile.
- * A grace day protects the streak. Keep the ordinary pose then and on days already set aside.
- * Keep reminder wording, the child's reminder limits and the lamp independent of the face.
- */
-function deadlinePose(moment: WidgetMoment, at: Date): WidgetPose | null {
-  const { facts, times, projection } = moment;
-  const { headline, restToday, streak } = projection.snapshot;
-  if (facts.afterDeadline !== "hold" && facts.afterDeadline !== "restart") return null;
-  if (restToday || streak.todayStatus !== null) return null;
-  if (headline.kind !== "at_risk" && headline.kind !== "make_up_open") return null;
-  const cutoff = headline.kind === "make_up_open" ? times.cutoffToday : times.sleepDayAt;
-  const left = cutoff.getTime() - at.getTime();
-  if (left <= 0 || left > 4 * HOUR) return null;
-  if (left <= HOUR) return "panicked";
-  return left <= 2 * HOUR ? "anxious" : "worried";
 }
 
 /** Dark from V (or R_day − 2 h when V is dropped): the done and night skies start here. */
@@ -775,10 +757,10 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const calm = input.calmEveningsOn?.(moment.facts.today) ?? input.calmEvenings === true;
   const quiet = input.showDeadline === false || calm || !showStreak;
   const capSteady = moment.facts.child || quiet;
-  const expression = input.showZayt && !quiet ? deadlinePose(moment, at) : null;
   const s = strings[language];
   const { projection, facts, times, deadline } = moment;
   const { snapshot } = projection;
+  const expression = input.showZayt && !quiet ? deadlineExpression(facts, snapshot, times, at) : null;
   const { headline: h } = snapshot;
   const plan = planAt(input.plan, clock, at);
   const level = (state: WidgetState) => widgetLevel(state, deadline, capSteady);

@@ -29,7 +29,7 @@ export function zaytPlayback(request: ZaytRequest, theme: ZaytTheme, phase: Phas
   if (phase === "hello") name = greetings[greeting] ?? greetings[0];
   const perf = performances[tier][name] ?? performances.S[name] ?? performances.M[name];
   const bridge = phase === "leave" || phase === "arrive";
-  const timeline = bridge ? phase : performances[tier][name] ? "Zayt" : tier;
+  const timeline = bridge ? phase : phase === "idle" || performances[tier][name] ? "Zayt" : tier;
   return {
     rasterHeight: tier === "M" || !performances.S[name] ? 480 : 280,
     source: files[perf[theme === "white" ? "light" : theme]],

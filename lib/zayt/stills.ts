@@ -32,6 +32,13 @@ export const STILLS = {
       dark: require("../../assets/zayt/S/milestone_dark.webp") as number,
       amoled: require("../../assets/zayt/S/milestone_amoled.webp") as number,
     },
+    attentive: { shared: require("../../assets/zayt/S/attentive.webp") as number },
+    focused: { shared: require("../../assets/zayt/S/focused.webp") as number },
+    sleepy: { shared: require("../../assets/zayt/S/sleepy.webp") as number },
+    content: { shared: require("../../assets/zayt/S/content.webp") as number },
+    worried: { shared: require("../../assets/zayt/S/worried.webp") as number },
+    anxious: { shared: require("../../assets/zayt/S/anxious.webp") as number },
+    panicked: { shared: require("../../assets/zayt/S/panicked.webp") as number },
   },
   M: {
     rest: { shared: require("../../assets/zayt/M/A01_rest_pose.webp") as number },

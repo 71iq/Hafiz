@@ -4,7 +4,7 @@ import {
   type EngagementProfile,
   type EngagementTimes,
 } from "@/lib/engagement/clock";
-import { eagerStartOf, realDeadline } from "@/lib/engagement/deadline";
+import { eagerStartOf, expressionBoundaries, realDeadline } from "@/lib/engagement/deadline";
 import { eveningKind, kindHolds, type EveningHistory, type EveningKind } from "@/lib/engagement/evening";
 import { deriveFacts, isWirdDay, summarizeFactsHistory, type EngagementFacts } from "@/lib/engagement/facts";
 import { monthGoalFact, type MonthGoalLookup } from "@/lib/engagement/month";
@@ -179,15 +179,10 @@ function changePoints(
     times.wokeAt.getTime(),
     times.anchorAt.getTime(),
     noon.getTime(),
-    minus(times.cutoffToday, 4 * HOUR),
+    ...expressionBoundaries(times),
     minus(times.cutoffToday, 3 * HOUR),
-    minus(times.cutoffToday, 2 * HOUR),
-    minus(times.cutoffToday, HOUR),
     minus(rday, 5 * HOUR),
-    minus(rday, 4 * HOUR),
-    minus(rday, 2 * HOUR),
     eagerStartOf(times, "streakStake").getTime(),
-    minus(rday, HOUR),
     rday.getTime(),
   ];
   if (times.eveningAt) soft.push(times.eveningAt.getTime());

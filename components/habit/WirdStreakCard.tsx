@@ -131,8 +131,8 @@ function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
 /**
  * The Home streak card (8.3, 2.9). One main line for today's state from the engagement model, the
  * notes that go with it, progress toward the minimum, the earn-back dots with a way to start fresh,
- * the month ring, Zayt's still and line, and the overflow with Later and the rules. No sad states,
- * no fear, no countdown.
+ * the month ring, Zayt's expression and line, and the overflow with Later and the rules.
+ * A concerned expression changes neither the action nor the wording.
  */
 export function WirdStreakCard({
   model,

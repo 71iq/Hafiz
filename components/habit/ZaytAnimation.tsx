@@ -264,7 +264,7 @@ function LiveZayt({
           <Rig scene={scene} playing={playing && ready === phase} onPaint={paint} onEnd={end} onError={onError} />
         </RigBoundary>
       </View>
-      {playing && scene.pose !== "sit" && scene.pose !== "milestone" && (
+      {playing && scene.pose !== "sit" && scene.pose !== "sleepy" && scene.pose !== "milestone" && (
         <Pressable
           disabled={unavailable}
           accessibilityState={{ disabled: unavailable }}
