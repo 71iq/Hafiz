@@ -134,12 +134,7 @@ export function homeZaytHolder(
   return "streak";
 }
 
-/**
- * 5.3 Home column: Zayt's still on the streak card for the day state. `wave` greets a start or a
- * fresh start, `warm` an open day, `eager` only from the eager start on a stake evening (and in a
- * make-up's last hours with the streak at stake), `sit` in `rest` and on days off, `done` the A06
- * poster, `milestone` the A07 poster and `welcome` the A04 poster.
- */
+/** Home keeps the semantic pose for speech and reminder selection even as the face changes. */
 export type HomeZaytPose = "wave" | "warm" | "eager" | "sit" | "done" | "milestone" | "welcome";
 
 /**
@@ -185,12 +180,7 @@ export type HomeZaytPoseInput = Readonly<{
   cheer?: boolean;
 }>;
 
-/**
- * 5.3, with its rule: no pose is less happy because today is open; only eager reacts to an open day,
- * and only while the real deadline escalates (a stake evening kind from the eager start, or a
- * make-up with the streak at stake), never in `rest`, for a child or with the streak hidden, which
- * the deadline already rules out.
- */
+/** The eager speech slot is only for an eligible stake evening or a make-up opportunity. */
 export function homeZaytPose(input: HomeZaytPoseInput): HomeZaytPose {
   const steady = input.escalation === "steady" || input.calmEvenings === true;
   switch (input.dayState) {
@@ -217,25 +207,21 @@ export function homeZaytPose(input: HomeZaytPoseInput): HomeZaytPose {
   }
 }
 
-/**
- * 5.3: the v5 still Home's Zayt shows for a pose. A done day shows the shimmer, a milestone or the
- * month met the milestone glow, and a return waves.
- */
+/** The drawing is independent of the speech and notification family. */
 export type HomeZaytArt = ZaytPose;
 
+const homeArt = {
+  warm: "attentive",
+  eager: "focused",
+  sit: "sleepy",
+  done: "content",
+  welcome: "wave",
+  wave: "wave",
+  milestone: "milestone",
+} as const satisfies Record<HomeZaytPose, HomeZaytArt>;
+
 export function homeZaytArt(pose: HomeZaytPose): HomeZaytArt {
-  switch (pose) {
-    case "done":
-      return "shimmer";
-    case "welcome":
-      return "wave";
-    case "wave":
-    case "warm":
-    case "eager":
-    case "sit":
-    case "milestone":
-      return pose;
-  }
+  return homeArt[pose];
 }
 
 /** 2.9.1: the family of a widget still (lib/widget/copy.ts WIDGET_POSE_SETS), its halo form included. */

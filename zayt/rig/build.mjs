@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { sharp, appAssets, androidRes, manifest, jobs, sha, out } from "../studio/common.mjs";
 import { sparkleAt, sparkTracks } from "../studio/spark-tracks.mjs";
 import { camera } from "../studio/capture.mjs";
-import { blend, rest, stillPose, sample, idlePose } from "../studio/poses.mjs";
+import { blend, rest, stillPose, sample, idlePose, practiceNames } from "../studio/poses.mjs";
 
 const writer = createRequire(path.resolve(process.argv[2], "package.json"));
 const { buildScene, writeRiv } = await import(pathToFileURL(writer.resolve("rive-mcp-server/dist/rivWriter.js")));
@@ -159,7 +159,7 @@ async function writePerformance(name, size, sequences, sparks) {
 const catalog = [];
 const entry = (key, file, ms) => catalog.push([key, file, ms]);
 const poses = {
-  S: ["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone"],
+  S: ["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone", ...practiceNames],
   M: ["rest", "warm", "wave", "shimmer", "glow", "eager", "sit", "milestone"],
 };
 const art = JSON.parse(fs.readFileSync(path.join(out, "art.json")));

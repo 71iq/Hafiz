@@ -16,7 +16,7 @@ import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { copyMetaOf, copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { EngagementView } from "@/lib/engagement/describe";
-import { stakeLine } from "@/lib/engagement/deadline";
+import { deadlineExpression, stakeLine } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isStakeKind } from "@/lib/engagement/evening";
 import { runLengthEndingOn, toDayMap } from "@/lib/habit/streak";
@@ -73,6 +73,7 @@ export type HomeCardInput = Readonly<{
   language: CopyLanguage;
   address?: AddressForm;
   showZayt: boolean;
+  showDeadline?: boolean;
   zaytTalks?: boolean;
   /** D-27 hafiz profile: a review-only plan over the whole Quran. */
   hafiz?: boolean;
@@ -772,6 +773,12 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       calmEvenings: input.calmEvenings,
       cheer: (input.cheers?.length ?? 0) > 0,
     });
+    // A deadline changes only the drawing. Keep the day's speech slot, cheers and reminders stable.
+    const concerned =
+      (pose === "warm" || pose === "eager") &&
+      facts.showStreak && !facts.child && !input.calmEvenings && input.showDeadline !== false
+        ? deadlineExpression(facts, input.snapshot, times, now)
+        : null;
     const mood = homeZaytMood(pose);
     const family = speechFamily(input, pose, monthMetToday);
     // A cheer's wave stands in for the warm still, so the day's stored line keeps its warm slot (D-10).
@@ -782,7 +789,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     zayt = {
       pose,
       mood,
-      art: homeZaytArt(pose),
+      art: concerned ?? homeZaytArt(pose),
       height: homeZaytHeight(pose),
       speech,
       slot,

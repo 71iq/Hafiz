@@ -217,6 +217,7 @@ export function sample(job, t) {
   return p;
 }
 // The same poses drive the widget, static cards and the keyed transitions.
+export const practiceNames = ["attentive", "focused", "sleepy", "content", "worried", "anxious", "panicked"];
 export const stillNames = [
   "rest",
   "wave",

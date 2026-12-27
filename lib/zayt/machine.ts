@@ -1,6 +1,21 @@
 /** The default timeline and state machine of a bundled v5 performance. */
 export const ZAYT_MACHINE = "Zayt";
-export const POSTURES = { rest: 0, warm: 1, wave: 2, eager: 3, sit: 4, shimmer: 5, milestone: 6 } as const;
+export const POSTURES = {
+  rest: 0,
+  warm: 1,
+  wave: 2,
+  eager: 3,
+  sit: 4,
+  shimmer: 5,
+  milestone: 6,
+  attentive: 7,
+  focused: 8,
+  sleepy: 9,
+  content: 10,
+  worried: 11,
+  anxious: 12,
+  panicked: 13,
+} as const;
 export type ZaytPose = keyof typeof POSTURES;
 
 export const MOMENTS = {

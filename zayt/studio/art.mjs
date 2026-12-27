@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { camera } from "./capture.mjs";
-import { stillPose, stillNames, sample } from "./poses.mjs";
+import { stillPose, stillNames, practiceNames, sample } from "./poses.mjs";
 import { appAssets, androidRes, cache, out, manifest, themes, save, json, sharp, select } from "./common.mjs";
 
 const dir = path.join(cache, "v5", "art"),
@@ -52,7 +52,7 @@ await camera(async (capture) => {
     index.stills[tier] = {};
     const names =
       tier === "S"
-        ? stillNames
+        ? [...stillNames, ...practiceNames]
         : tier === "M"
           ? ["rest", "wave", "warm", "shimmer", "glow", "eager", "sit", "milestone"]
           : ["rest", "wave"];
