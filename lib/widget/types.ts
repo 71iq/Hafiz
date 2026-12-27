@@ -6,7 +6,8 @@
  * JS and native ship together in each APK, so a stored timeline of another version only shows the
  * neutral state until the app publishes again.
  */
-export const WIDGET_TIMELINE_VERSION = 5;
+// V5 stored deadline expressions without the learner profile. Rebuild before showing them after an update.
+export const WIDGET_TIMELINE_VERSION = 6;
 export const WIDGET_HORIZON_DAYS = 7;
 export const WIDGET_MAX_ENTRIES = 64;
 export const WIDGET_MAX_BYTES = 65_536;

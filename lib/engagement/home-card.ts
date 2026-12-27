@@ -776,7 +776,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     // A deadline changes only the drawing. Keep the day's speech slot, cheers and reminders stable.
     const concerned =
       (pose === "warm" || pose === "eager") &&
-      facts.showStreak && !facts.child && !input.calmEvenings && input.showDeadline !== false
+      facts.showStreak && !input.calmEvenings && input.showDeadline !== false
         ? deadlineExpression(facts, input.snapshot, times, now)
         : null;
     const mood = homeZaytMood(pose);
@@ -789,7 +789,7 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     zayt = {
       pose,
       mood,
-      art: concerned ?? homeZaytArt(pose),
+      art: concerned ?? homeZaytArt(pose, dayState, deadline.phase, hourOf(input)),
       height: homeZaytHeight(pose),
       speech,
       slot,

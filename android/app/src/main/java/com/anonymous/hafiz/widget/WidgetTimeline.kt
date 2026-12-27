@@ -78,7 +78,8 @@ data class WidgetTimeline(
 class InvalidTimelineException(val reason: String) : Exception(reason)
 
 object WidgetLimits {
-  const val VERSION = 5
+  // V5 entries can show alarm on a child profile. Wait for a fresh timeline.
+  const val VERSION = 6
   /** The lamp's lifetime tier, capped: lit_t0 to lit_t8 (WidgetArt.flame). */
   const val MAX_TIER = 8
   const val MAX_ENTRIES = 64

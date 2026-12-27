@@ -170,7 +170,9 @@ describe("session-end Zayt priority (5.4) & render catalog (INT-02)", () => {
       }
     }
 
-    const homeArt = (["done", "welcome", "wave", "warm", "eager", "sit", "milestone"] as const).map(homeZaytArt);
+    const homeArt = (["done", "welcome", "wave", "warm", "eager", "sit", "milestone"] as const).map(
+      (pose) => homeZaytArt(pose, "DAY-OPEN", "day", 12),
+    );
     const allPoses = [...new Set([...homeArt, ...poses])];
     for (const tier of ["S", "M"] as const)
       for (const theme of ["white", "light", "beige", "dark", "amoled"] as const)

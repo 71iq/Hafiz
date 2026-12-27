@@ -39,6 +39,8 @@ export const STILLS = {
     worried: { shared: require("../../assets/zayt/S/worried.webp") as number },
     anxious: { shared: require("../../assets/zayt/S/anxious.webp") as number },
     panicked: { shared: require("../../assets/zayt/S/panicked.webp") as number },
+    hopeful: { shared: require("../../assets/zayt/S/hopeful.webp") as number },
+    curious: { shared: require("../../assets/zayt/S/curious.webp") as number },
   },
   M: {
     rest: { shared: require("../../assets/zayt/M/A01_rest_pose.webp") as number },

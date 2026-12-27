@@ -15,6 +15,8 @@ export const POSTURES = {
   worried: 11,
   anxious: 12,
   panicked: 13,
+  hopeful: 14,
+  curious: 15,
 } as const;
 export type ZaytPose = keyof typeof POSTURES;
 

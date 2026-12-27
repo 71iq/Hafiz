@@ -49,6 +49,7 @@ export function oilMaterial(body, reflection) {
       eyeScale: 0.7,
       browHeight: 0,
       browTilt: 0,
+      browLift: 0,
       mouthCurve: 0,
       smile: 1,
       roundMouth: 0,
@@ -75,7 +76,7 @@ export function oilMaterial(body, reflection) {
     fragmentShader: `precision highp float;
     varying vec3 p; varying vec3 n;
     uniform sampler2D reflection; uniform vec3 oil;
-    uniform float body,joy,eyeArc,wink,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,mouthCurve,smile,roundMouth,tremble,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
+    uniform float body,joy,eyeArc,wink,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,browLift,mouthCurve,smile,roundMouth,tremble,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
     float bell(vec2 v){return exp(-dot(v,v));}
     float ink(float distance){float aa=max(fwidth(distance)*.60,.0006);return 1.-smoothstep(-aa,aa,distance);}
     void main(){
@@ -181,7 +182,7 @@ export function oilMaterial(body, reflection) {
           }
           c=mix(c,mix(iris,vec3(1.,.995,.98),glint*highlight),eyeMask);
           float bx=(abs(p.x-gaze*.35)-.455)/.128;
-          float by=1.586+browHeight+.04*(1.-bx*bx)-.019*bx+browTilt*bx;
+          float by=1.586+browHeight+.04*(1.-bx*bx)-.019*bx+browTilt*bx+browLift*sign(p.x);
           float brow=ink(length(vec2(max(abs(bx)-.78,0.)*.111,p.y-by))-.028*clamp(1.-.45*abs(bx),.26,1.));
           c=mix(c,vec3(.34,.122,.023),brow);
           float halfWidth=.135+.036*mouthCurve+.055*joy;

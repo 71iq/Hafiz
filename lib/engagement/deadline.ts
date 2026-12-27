@@ -28,11 +28,12 @@ export function expressionBoundaries(times: EngagementTimes): number[] {
 /** A face follows the actual opportunity to avoid a hold or restart. Wording and
  * the lamp still follow the ordinary escalation rules for each profile. */
 export function deadlineExpression(
-  facts: Pick<EngagementFacts, "afterDeadline">,
+  facts: Pick<EngagementFacts, "afterDeadline" | "child">,
   snapshot: Pick<HabitSnapshot, "headline" | "restToday" | "streak">,
   times: EngagementTimes,
   at: Date,
 ) {
+  if (facts.child) return null;
   if (facts.afterDeadline !== "hold" && facts.afterDeadline !== "restart") return null;
   if (snapshot.restToday || snapshot.streak.todayStatus !== null) return null;
   const { kind } = snapshot.headline;

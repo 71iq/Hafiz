@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "generatedAt": 1795413600000,
   "expiresAt": 1795986000000,
   "timeZone": "Asia/Riyadh",
@@ -19,7 +19,7 @@
       "state": "open_day",
       "level": "calm",
       "scene": "morning",
-      "pose": "warm",
+      "pose": "rest",
       "flame": "unlit",
       "tier": 1,
       "count": "12",
@@ -69,7 +69,7 @@
       "state": "open_day",
       "level": "calm",
       "scene": "day",
-      "pose": "warm",
+      "pose": "wave",
       "flame": "unlit",
       "tier": 1,
       "count": "12",
@@ -223,7 +223,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": "12",
-      "line": "Night! Make up till 12:30 PM",
+      "line": "Make up tomorrow till 12:30 PM",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -259,7 +259,7 @@
         }
       ],
       "month": null,
-      "contentDescription": "Night! Make up till 12:30 PM. 11 wird days so far. Streak: 12 days. Double tap to open today's wird.",
+      "contentDescription": "Make up tomorrow till 12:30 PM. 11 wird days so far. Streak: 12 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
       "lineDescription": null
@@ -319,7 +319,7 @@
       "state": "open_day",
       "level": "calm",
       "scene": "day",
-      "pose": "rest",
+      "pose": "wave",
       "flame": "unlit",
       "tier": 1,
       "count": "13",
@@ -523,8 +523,8 @@
       "flame": "glow",
       "tier": 1,
       "count": "13",
-      "line": "Tonight or 2 pages tomorrow",
-      "lineKey": false,
+      "line": "Keep your streak · 1 page",
+      "lineKey": true,
       "note": "11 wird days so far",
       "later": null,
       "laterChip": null,
@@ -559,7 +559,7 @@
         }
       ],
       "month": null,
-      "contentDescription": "Tonight or 2 pages tomorrow. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
+      "contentDescription": "Keep your streak · 1 page. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
       "lineDescription": null
@@ -573,7 +573,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Night! Make up till 12:30 PM",
+      "line": "Make up tomorrow till 12:30 PM",
       "lineKey": false,
       "note": "11 wird days so far",
       "later": null,
@@ -609,7 +609,7 @@
         }
       ],
       "month": null,
-      "contentDescription": "Night! Make up till 12:30 PM. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
+      "contentDescription": "Make up tomorrow till 12:30 PM. 11 wird days so far. Streak: 13 days. Double tap to open today's wird.",
       "tap": "wird",
       "lineTap": null,
       "lineDescription": null
@@ -723,7 +723,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Rescue window: till 12:30 PM",
+      "line": "Yesterday counts till 12:30 PM",
       "lineKey": true,
       "note": null,
       "later": null,
@@ -759,7 +759,7 @@
         }
       ],
       "month": null,
-      "contentDescription": "Rescue window: till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
+      "contentDescription": "Yesterday counts till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
       "tap": "wird",
       "lineTap": null,
       "lineDescription": null
@@ -773,7 +773,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Rescue window: till 12:30 PM",
+      "line": "Yesterday counts till 12:30 PM",
       "lineKey": true,
       "note": null,
       "later": null,
@@ -809,7 +809,7 @@
         }
       ],
       "month": null,
-      "contentDescription": "Rescue window: till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
+      "contentDescription": "Yesterday counts till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
       "tap": "wird",
       "lineTap": null,
       "lineDescription": null
@@ -823,7 +823,7 @@
       "flame": "unlit",
       "tier": 1,
       "count": "13",
-      "line": "Make up till 12:30 PM",
+      "line": "Yesterday's wird till 12:30 PM",
       "lineKey": true,
       "note": null,
       "later": null,
@@ -859,7 +859,7 @@
         }
       ],
       "month": null,
-      "contentDescription": "Make up till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
+      "contentDescription": "Yesterday's wird till 12:30 PM. Streak: 13 days. Double tap to open Hafiz.",
       "tap": "wird",
       "lineTap": null,
       "lineDescription": null

@@ -219,7 +219,7 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
     expect(problems).toEqual([]);
     const stake = entryFor("open_evening");
     expect(stake.level).toBe("eager");
-    expect(["Keep grace: 1\u00a0page", "Tonight or 2\u00a0pages tomorrow"]).toContain(stake.line);
+    expect(["Save grace · 1\u00a0page", "Keep a grace day · 1\u00a0page"]).toContain(stake.line);
   });
 
   it("handles Show streak off, milestones, month ring/goal, prayer next sitting, partial progress, memorize step, and full/eve lines", () => {
@@ -312,6 +312,31 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
       plan: { method: "standard", unit: "page", newPerDay: 0.5, studyDays: [0, 1, 2, 3, 4, 5, 6] },
       hasMemorized: false,
     } as const;
+    // The longest steps must still fit alongside the right stake in the last hour.
+    const atRisk = [
+      ...done("2026-11-10", "2026-11-19"),
+      ...days("grace", "2026-11-20", "2026-11-21"),
+      ...done("2026-11-22", "2026-11-22"),
+    ];
+    for (const history of [SCENARIOS.open_evening.days, atRisk]) {
+      const late = { days: history, now: at(D, 22, 30) };
+      const remainder = entryFor("open_evening", {
+        ...late,
+        plan: { ...pagePlan(), tally: { pageUnits: 6, countedMs: 0, memorizeStep: false } },
+      });
+      const stake = history === atRisk ? /streak/i : /grace/i;
+      expect(remainder.line).toMatch(stake);
+      expect(remainder.line).toMatch(/less than a page/);
+      const lines = entryFor("open_evening", {
+        ...late,
+        stepSource: {
+          ...stepSource,
+          todayStep: { ...stepSource.todayStep, step: { unit: "newLines", lines: 15 } },
+        },
+      });
+      expect(lines.line).toMatch(stake);
+      expect(lines.line).toContain("15\u00a0new lines");
+    }
     for (const language of ["en", "ar"] as const) {
       const opts: WidgetOptions = { days: [], plan: pagePlan(D, 0), showZayt: false, language, stepSource };
       const tl = buildWidgetTimeline(widgetInput(opts));
@@ -945,7 +970,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(ktSet("TAPS")).toEqual([...WIDGET_TAPS].sort());
     expect(ktSet("LINE_TAPS")).toEqual([...WIDGET_LINE_TAPS].sort());
     expect(timelineKt).toContain(`const val MAX_TIER = ${WIDGET_MAX_TIER}`);
-    expect(timelineKt).toContain("const val VERSION = 5");
+    expect(timelineKt).toContain("const val VERSION = 6");
     expect(timelineKt).toContain('private val MONTH_KEYS = setOf("label", "short", "percent")');
     expect(timelineKt).toMatch(/"week",\s+"month", "contentDescription"/);
 

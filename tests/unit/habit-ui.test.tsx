@@ -397,6 +397,12 @@ describe("WirdStreakCard and Home streak card model (WP-06, WP-07, WP-21)", () =
   const doneToday = (fullMet = false): HabitDay[] => [...twelve, { localDate: TODAY, status: "done", fullMet }];
   const cardAt = (days: HabitDay[], minutes: number, extra: Parameters<typeof homeCard>[2] = {}) =>
     homeCard(overview(days, {}, at(minutes)), "en", { now: at(minutes), showZayt: true, ...extra });
+  it("changes the expression at noon and evening without rerolling the speech slot", () => {
+    const cards = [11 * 60 + 59, 12 * 60, 18 * 60].map((minutes) => cardAt(twelve, minutes).model.zayt!);
+    expect(cards.map(({ art }) => art)).toEqual(["hopeful", "curious", "focused"]);
+    expect(new Set(cards.map(({ slot }) => slot)).size).toBe(1);
+  });
+
   it("keeps deadline expressions out of quiet, protected and already counted days", () => {
     const days = run(addDays(TODAY, -1), 2);
     const settings = overview(days).settings;
@@ -1526,7 +1532,7 @@ describe("OffAppToast (D-16) and Home's live Zayt (INT-02)", () => {
 
     const { files, performances } = jest.requireActual<typeof import("@/lib/zayt/performances")>("@/lib/zayt/performances");
     for (const state of [
-      { name: "open", days: twelve, minutes: 15 * 60, context: {}, art: "attentive" },
+      { name: "open", days: twelve, minutes: 15 * 60, context: {}, art: "curious" },
       { name: "graceStake", days: twelve, minutes: 21 * 60 + 30, context: { storedEvening: "graceStake" as const }, art: "focused" },
       { name: "bedtime", days: twelve, minutes: 23 * 60 + 30, context: {}, art: "sleepy" },
       { name: "done", days: [...twelve, { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "content" },
