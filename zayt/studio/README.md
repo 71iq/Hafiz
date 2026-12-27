@@ -49,7 +49,11 @@ Select an ID to rebuild all of its exports, for example `node zayt/studio/render
 
 ## Model and motion
 
-[The model](model.mjs) owns the lathed oil body, rounded limbs, forked twig and two leaves. [The material](oil.mjs) paints the face on the front of the mesh so it disappears around the back during a turn. The orthographic camera stays fixed. Two-times supersampling preserves the twig tips and alpha edge. [The poses](poses.mjs) control anticipation, takeoff, landing, eye and mouth timing, wrist rotation, and separate delays for the twig and each leaf. The same named pose drives the Home still, widget fallback and state transition.
+[The model](model.mjs) attaches the arms, feet and olive sprig to [the drop](drop.mjs). Each horizontal slice widens as it compresses, so a landing moves oil toward the base. The tip bends behind a turn and carries the sprig with it. [The poses](poses.mjs) sample the preceding 0.4 seconds of movement to reproduce the same response when the player skips or revisits a frame.
+
+[The material](oil.mjs) traces light through the deformed cross sections. The refractive index of 1.469 falls within the [Codex olive oil range, Appendix 2.2](https://www.fao.org/fao-who-codexalimentarius/sh-proxy/pl/?lnk=1&url=https%253A%252F%252Fworkspace.fao.org%252Fsites%252Fcodex%252FStandards%252FCXS%2B33-1981%252FCXS_033e.pdf#page=10). The studio lights, absorption and golden arcs are art directed. The curved leaves have [paler undersides](https://plants.ces.ncsu.edu/plants/olea-europaea/common-name/european-olive/). Pass `bare: true` in the capture style to check the silhouette without the sprig.
+
+The fixed camera samples each axis at twice the target resolution. The studio bakes the highlights into each frame and keeps the rim translucent. Playback blends those pixels with the card or widget background. It never samples the learner's screen. Run `node --test zayt/studio/poses.test.mjs` to check landings, seeking and the return to a still.
 
 [The manifest](animations.json) lists the tiers, durations, first-week levels and eight growth props. The encoder stores lossless WebP at 48 nominal samples per second, merges identical holds, and writes the full A01 canvas at both ends. White and beige share the same gold edge. Dark and AMOLED share the amber spill. Foregrounds without an exterior light or sparkle use one transparent asset across all four themes. Props use four light rigs.
 

@@ -21,6 +21,8 @@ export function rest() {
     root: [0, 0, 0],
     height: 1,
     width: 1,
+    pressure: 0,
+    bend: 0,
     size: 1,
     sit: 0,
     feet: 0,
@@ -210,7 +212,37 @@ function milestone(p, t, juz) {
   }
   blink(p, t, juz ? 3.43 : 2.37, 0.055);
 }
+// Sample a damped response to the last fraction of a second. Each frame can
+// be scrubbed independently, including the sparse launcher and reduced-motion poses.
+function settleOil(p, at, t, end) {
+  if (t <= 0 || t >= end) return p;
+  const dt = 1 / 60;
+  const start = at(Math.max(0, t - 24 * dt));
+  let height = start.height,
+    tilt = start.lean,
+    vertical = 0,
+    angular = 0;
+  for (let i = 23; i >= 0; i--) {
+    const input = i === 0 ? p : at(Math.max(0, t - i * dt));
+    vertical += (480 * (input.height - height) - 26 * vertical) * dt;
+    angular += (260 * (input.lean - tilt) - 16 * angular) * dt;
+    height += vertical * dt;
+    tilt += angular * dt;
+  }
+  const settle = 1 - ease(t, end - 0.18, end);
+  p.pressure = 0.19 * Math.tanh((at(0).height - height) * 5.6) * settle;
+  p.bend = 0.16 * Math.tanh((p.lean - tilt) * 14) * settle;
+  p.leafFollower += 56 * p.bend;
+  return p;
+}
+
 export function sample(job, t) {
+  const p = actionPose(job, t);
+  // The exact hold frames of an authored bridge must match their posters.
+  return job.from ? p : settleOil(p, (time) => actionPose(job, time), t, job.seconds);
+}
+
+function actionPose(job, t) {
   const p = rest();
   if (!t || t >= job.seconds || !job.seconds) return p;
   if (job.id === "A07" || job.id === "A15") milestone(p, t, job.id === "A15");
@@ -509,7 +541,7 @@ function daily(p, id, t, level) {
     week = id === "A20";
   const launch = 0.16,
     land = turn ? 0.66 : 0.52;
-  hop(p, t, turn ? 0.37 : leaf ? 0.34 : 0.31, land - launch, launch);
+  hop(p, t, turn ? 0.37 : leaf ? 0.285 : week ? 0.28 : 0.31, land - launch, launch);
   const act = accent(t, 0.07, 0.29, land - 0.03, land + 0.34);
   p.lean = rad * (turn ? 6 : -3.5) * act;
   openArms(p, turn ? 88 : leaf ? 58 : 65, turn ? 53 : leaf ? 88 : 63, act);
@@ -754,6 +786,9 @@ function greet(p, id, t) {
 }
 
 export function idlePose(name, t) {
+  return settleOil(breathPose(name, t), (time) => breathPose(name, time), t, 4);
+}
+function breathPose(name, t) {
   const p = stillPose(name);
   const breath = Math.sin((pi * t) / 4) ** 2;
   const look = accent(t, 0.47, 0.78, 1.34, 1.92);
@@ -907,7 +942,7 @@ function perform(p, job, t) {
       greet(p, id, t);
       break;
     case "A19":
-      hop(p, t, 0.52, 0.49, 0.19, 0.12);
+      hop(p, t, 0.46, 0.49, 0.19, 0.12);
       wave(p, t - 0.78, 1.56);
       happy(p, accent(t, 0.21, 0.39, 1.9, 2.28), 0.88 * accent(t, 0.34, 0.51, 0.91, 1.12));
       break;

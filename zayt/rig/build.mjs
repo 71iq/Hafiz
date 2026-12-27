@@ -69,7 +69,7 @@ async function writePerformance(name, size, sequences, sparks) {
           y: (top + height / 2) * scale,
           bytes: await crop.clone().png().toBuffer(),
         });
-        contents.push(await crop.webp({ quality: 94, alphaQuality: 100, smartSubsample: true, effort: 3 }).toBuffer());
+        contents.push(await crop.webp({ quality: 86, alphaQuality: 100, smartSubsample: true, effort: 4 }).toBuffer());
       }
       if (keyframes.at(-1)?.ref !== ref) keyframes.push({ frame, ref });
     }
@@ -161,6 +161,7 @@ const entry = (key, file, ms) => catalog.push([key, file, ms]);
 const poses = {
   S: ["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone", ...practiceNames],
   M: ["rest", "warm", "wave", "shimmer", "glow", "eager", "sit", "milestone"],
+  L: [], // The large welcome has posters but no idle player.
 };
 const art = JSON.parse(fs.readFileSync(path.join(out, "art.json")));
 const themes = Object.keys(manifest.themes);

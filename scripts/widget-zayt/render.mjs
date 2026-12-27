@@ -99,6 +99,8 @@ for (const name of ["warm", "warm_wave", "glow", "eager", "lean_in", "bounce_up"
     const p = held(name);
     if (height < 0) p.height += height;
     else p.root[1] += height * (name === "bounce_up" ? 0.46 : eager ? 1 : 0.66);
+    // Spread at contact and pull the waist back in as the drop rises.
+    p.pressure = [0.108, 0.065, -0.041, -0.06][index];
     p.kick[1] += Math.max(0, height) * 1.3;
     p.leaf -= [-9, 8, 16, 19][index];
     p.leafFollower -= index * 3;
@@ -153,6 +155,7 @@ for (let i = 1; i < 17; i++) {
   p.arms[0] += 19 * turn;
   p.wrists[0] += 35 * turn;
   p.lean += 0.056 * turn;
+  p.bend = 0.064 * Math.cos(t * 4 * Math.PI) * Math.sin(Math.PI * t);
   p.leaf -= 12 * turn;
   p.face.wink = Math.min(1, Math.max(0, 4 - Math.abs(i - 10) * 1.65));
   wave.push([register("wave_" + i, p), 74]);

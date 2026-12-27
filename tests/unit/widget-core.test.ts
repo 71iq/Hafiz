@@ -892,6 +892,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect([...playerFrames].reduce((bytes, name) => bytes + 4 * webp(name), 0)).toBeLessThan(18 * 1024 * 1024);
     for (const size of ["small", "medium"]) {
       expect(readRes(`layout/hafiz_widget_preview_${size}.xml`)).toContain('android:src="@drawable/hafiz_zayt_done"');
+      expect(readRes(`drawable/hafiz_widget_preview_${size}.xml`)).toContain('android:drawable="@drawable/hafiz_zayt_done"');
     }
 
     const forEntry = /fun forEntry[\s\S]*?else -> openDay\(entry\)/.exec(zaytKt)![0];
