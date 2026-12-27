@@ -19,15 +19,15 @@
     <item android:drawable="@drawable/hafiz_zayt_hop_15" android:duration="59"/>
     <item android:drawable="@drawable/hafiz_zayt_hop_16" android:duration="59"/>
     <item android:drawable="@drawable/hafiz_zayt_hop_17" android:duration="59"/>
-    <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="2390"/>
-    <item android:drawable="@drawable/hafiz_zayt_beaming_gesture" android:duration="540"/>
+    <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="1340"/>
+    <item android:drawable="@drawable/hafiz_zayt_beaming_gesture" android:duration="640"/>
     <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="1610"/>
     <item android:drawable="@drawable/hafiz_zayt_beaming_blink" android:duration="150"/>
-    <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="2150"/>
-    <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="2390"/>
-    <item android:drawable="@drawable/hafiz_zayt_beaming_gesture" android:duration="540"/>
+    <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="2700"/>
+    <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="1340"/>
+    <item android:drawable="@drawable/hafiz_zayt_beaming_gesture" android:duration="640"/>
     <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="1610"/>
     <item android:drawable="@drawable/hafiz_zayt_beaming_blink" android:duration="150"/>
-    <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="2150"/>
+    <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="2700"/>
     <item android:drawable="@drawable/hafiz_zayt_beaming_hold" android:duration="1000"/>
 </animation-list>

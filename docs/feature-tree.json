@@ -1229,7 +1229,7 @@
         },
         {
           "id": "wird.zayt",
-          "title": "Zayt's first-week performances, daily expressions, adult streak risk, four completion reactions, earned greetings and one celebration per new moment",
+          "title": "Zayt's first-week performances, daily expressions, two sets of adult deadline gestures, four completion reactions, earned greetings and one celebration per new moment",
           "kind": "widget",
           "cases": ["WIRD-11"],
           "uses": [],
@@ -1375,7 +1375,7 @@
         },
         {
           "id": "homewidget.states",
-          "title": "Widget states, levels by evening kind, sky, lifetime lamp, five introductory poses, second-day catch, six deadline expressions and the day and night grove, calm child profiles, neutral prompt for older timelines, adult risk expressions and distinct grace, streak and make-up lines, animated state changes, al-Kahf and Later lines, clips, TalkBack label",
+          "title": "Widget states, levels by evening kind, sky, lifetime lamp, five introductory poses, second-day catch, six deadline expressions with early gestures and a still for each, the day and night grove, calm child profiles, neutral prompt for older timelines, adult risk expressions and distinct grace, streak and make-up lines, animated state changes, al-Kahf and Later lines, clips, TalkBack label",
           "kind": "widget",
           "cases": ["WIDGET-02"],
           "uses": ["wird.settle", "wird.makeup", "wird.earnback", "home.hifzplan", "wird.zayt"],

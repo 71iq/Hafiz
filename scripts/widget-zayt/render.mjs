@@ -49,7 +49,7 @@ function held(name) {
   return p;
 }
 
-// A launcher can load hidden layers. Bound the new loops to three unique frames
+// A launcher can load hidden layers. Use at most four unique frames per reaction
 // and reserve the largest images for held poses, not fast flight frames.
 const reactions = new Set(["bashful", "balance", "proud", "cherish", "beaming", "wistful", "startled", "flustered"]);
 const images = new Map();
@@ -177,37 +177,57 @@ for (let i = 1; i < 17; i++) {
 }
 clip("wave", [...wave, [frame("welcome"), 1000]], true);
 
-// Preserve the four original beats for each deadline expression.
-for (const [name, durations] of Object.entries({
-  worried: [2180, 240, 250, 155],
-  anxious: [2020, 125, 145, 130],
-  panicked: [1900, 150, 155, 145],
-})) {
-  const poses = [frame(name)];
-  for (const [i, weight] of [0.53, 1, 0.38].entries()) {
-    const beat = name === "anxious" ? 1.72 : 1;
-    const p = blend(held(name), idlePose(art[name], beat), weight);
-    poses.push(register(name + "_look_" + i, p));
-  }
+// Start with the readable poster. Let a glance, gulp or flinch land early
+// enough to catch a short look at the launcher. Leave a longer rest between beats.
+for (const [name, times, delays] of [
+  ["worried", [0.62, 1.12, 1.77], [780, 170, 610, 260, 2900]],
+  ["anxious", [0.71, 1.46, 1.82], [620, 180, 230, 320, 2320]],
+  ["panicked", [0.67, 0.97, 1.37], [440, 140, 280, 180, 1710]],
+]) {
+  const keys = times.map((t, i) => register(name + "_look_" + i, idlePose(art[name], t)));
   clip(
     name + "_loop",
-    poses.map((key, i) => [key, durations[i]]),
+    [frame(name), ...keys, frame(name)].map((key, i) => [key, delays[i]]),
   );
 }
 
 for (const name of reactions) {
   const urgent = ["wistful", "startled", "flustered"].includes(name);
   const beat = name === "flustered" ? 0.62 : 1.1;
-  const pose = idlePose(art[name], beat);
-  // Keep the tilted foot inside the compact frame's lower guard row.
-  if (name === "wistful") pose.root[1] += 0.025;
-  const gesture = register(name + "_gesture", pose, 125);
+  const gesture = register(name + "_gesture", idlePose(art[name], beat), 125);
+  if (urgent) {
+    const follow = register(name + "_follow", idlePose(art[name], name === "flustered" ? 0.95 : 1.7), 125);
+
+    if (name === "flustered") {
+      // The eyes are already squeezed shut. A second recoil replaces the blink.
+      const recoil = register(name + "_blink", idlePose(art[name], 1.31), 110);
+      clip(name + "_loop", [
+        [frame(name), 440],
+        [gesture, 155],
+        [follow, 170],
+        [recoil, 155],
+        [follow, 145],
+        [frame(name), 1800],
+      ]);
+    } else {
+      const wait = name === "wistful" ? 860 : 540;
+      clip(name + "_loop", [
+        [frame(name), wait],
+        [gesture, 460],
+        [follow, 235],
+        [frame(name), 540],
+        [blink(name), 135],
+        [frame(name), 2210],
+      ]);
+    }
+    continue;
+  }
   const idle = [
-    [frame(name), urgent ? 1840 : 2390],
-    [gesture, urgent ? 360 : 540],
-    [frame(name), urgent ? 780 : 1610],
+    [frame(name), name === "bashful" ? 820 : 1340],
+    [gesture, 640],
+    [frame(name), 1610],
     [blink(name), 150],
-    [frame(name), urgent ? 1240 : 2150],
+    [frame(name), 2700],
   ];
   clip(name + "_loop", idle);
   if (["proud", "cherish", "beaming"].includes(name)) {

@@ -30,7 +30,7 @@ function armSurface() {
   geometry.setIndex(indices);
   return geometry;
 }
-function shapeArm(mesh, sign, angle, heart, reach, wrist, cheeks) {
+function shapeArm(mesh, sign, angle, heart, reach, wrist, { cheeks, palmX, palmY }) {
   const anchor = point([sign * 0.846, 1.064, 0.09]),
     axis = point([sign * Math.sin(angle), -Math.cos(angle), 0.23]).normalize();
   const knots = [
@@ -56,8 +56,8 @@ function shapeArm(mesh, sign, angle, heart, reach, wrist, cheeks) {
     const hands = [
       [0.75, 0.86, 0.22],
       [0.94, 0.67, 0.55],
-      [0.78, 0.7, 0.78],
-      [0.48, 0.85, 0.87],
+      [0.78, palmY - 0.22, 0.78],
+      [palmX, palmY, 0.91],
     ];
     knots.forEach((v, i) => {
       const [x, y, z] = hands[i];
@@ -210,6 +210,75 @@ function makeSparkles(scene) {
     return spark;
   });
 }
+// Tiny teardrop-shaped beads have a dark rim, a pale belly and a single catchlight.
+// Use geometry so the droplets follow the head and disappear on the back of a turn.
+function splashes(torso) {
+  const profile = [
+    [0, -1],
+    [0.43, -0.82],
+    [0.58, -0.42],
+    [0.51, -0.04],
+    [0.32, 0.41],
+    [0.11, 0.82],
+    [0, 1],
+  ];
+  const contour = new THREE.SplineCurve(profile.map(([x, y]) => new THREE.Vector2(x, y)));
+  const geometry = new THREE.LatheGeometry(contour.getPoints(24), 32);
+  const material = new THREE.ShaderMaterial({
+    vertexShader: `varying vec3 n; void main(){
+      n=normalMatrix*normal;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+    fragmentShader: `varying vec3 n;void main(){
+      vec3 v=normalize(n);
+      vec3 water=mix(vec3(.036,.43,.78),vec3(.48,.975,1.),.54-.46*v.y);
+      water=mix(vec3(.08,.236,.452),water,smoothstep(.14,.46,v.z));
+      float glint=smoothstep(.82,.99,dot(v,normalize(vec3(-.45,.61,.67))));
+      gl_FragColor=vec4(mix(water,vec3(.98,1.,1.),glint),1.);
+    }`,
+  });
+  const drops = Array.from({ length: 4 }, () => {
+    const mesh = new THREE.Mesh(geometry, material);
+    torso.add(mesh);
+    return mesh;
+  });
+  const gold = new THREE.MeshBasicMaterial({ color: 0xffd95f });
+  const rays = Array.from({ length: 3 }, (_, i) => {
+    const ray = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, i === 1 ? 0.25 : 0.15, 6, 12), gold);
+    ray.position.set(0.8 + 0.166 * i, 2.22 - 0.224 * i, 0.2);
+    ray.rotation.z = -0.55 - 0.48 * i;
+    torso.add(ray);
+    return ray;
+  });
+  return ({ sweat, spray, scatter, surprise }) => {
+    rays.forEach((ray) => {
+      ray.visible = surprise > 0;
+      ray.scale.setScalar(surprise * (0.89 + 0.36 * scatter));
+    });
+    for (const [i, drop] of drops.entries()) {
+      const temple = i === 0;
+      const amount = temple ? sweat : spray;
+      drop.visible = amount > 0;
+      if (!drop.visible) continue;
+      const side = i === 2 ? 1 : -1;
+      if (temple) {
+        drop.position.set(-0.788, 1.64 - 0.49 * scatter, 0.51);
+        drop.rotation.z = -0.24;
+        drop.scale.setScalar(0.235 * amount);
+      } else {
+        const far = i === 3;
+        drop.position.set(
+          side * ((far ? 1.13 : 0.92) + 0.15 * scatter),
+          (far ? 1.75 : 2.22) + (i === 2 ? 0.19 : 0) + 0.36 * scatter - 0.49 * scatter * scatter,
+          0.44,
+        );
+        drop.rotation.z = side * (far ? 1.77 : 2.25);
+        drop.scale.setScalar((far ? 0.148 : 0.191) * amount * (1 - 0.36 * scatter));
+      }
+    }
+  };
+}
+
 export function buildRig(scene) {
   scene.add(new THREE.HemisphereLight(0xfffae0, 0xaf946d, 1.55));
   for (const [pos, power] of [
@@ -276,6 +345,7 @@ export function buildRig(scene) {
   sprig.add(large, small);
   large.position.set(0.075, 0.156, -0.008);
   small.position.set(0.071, 0.092, 0.018);
+  const showDrops = splashes(torso);
   const oval = new THREE.SphereGeometry(1, 48, 32);
   const dew = new THREE.Mesh(oval, limb);
   // A bevel gives the little heart a moving highlight as it turns away.
@@ -370,8 +440,10 @@ export function buildRig(scene) {
     root.scale.setScalar(scale);
     root.position.set(pose.root[0] + pivot * Math.sin(roll), pose.root[1] + pivot * (1 - Math.cos(roll)), pose.root[2]);
     root.rotation.set(0, pose.spin || 0, (pose.lean || 0) + roll, "ZXY");
-    torso.scale.set(pose.width, pose.height, 1 / (pose.width * pose.height));
+    const width = pose.width * pose.fullness;
+    torso.scale.set(width, pose.height, 1 / (width * pose.height));
     torso.position.y = 0.19 * (1 - pose.height) - 0.177 * pose.sit;
+    showDrops(pose);
     const bend = pose.bend ?? 0;
     liquid.shape(pose.pressure ?? 0, bend);
     sprig.position.x = bend;
@@ -418,8 +490,8 @@ export function buildRig(scene) {
         heart = index ? 0 : pose.chest;
       const reach = pose.arms[index] === 29 ? 0 : pose.reach || 0;
       const wrist = ((pose.wrists?.[index] || 0) * Math.PI) / 180;
-      const signature = [angle, heart, reach, wrist, pose.cheeks].join(",");
-      if (signature !== previousArms[index]) shapeArm(arm, sign, angle, heart, reach, wrist, pose.cheeks);
+      const signature = [angle, heart, reach, wrist, pose.cheeks, pose.palmX, pose.palmY].join(",");
+      if (signature !== previousArms[index]) shapeArm(arm, sign, angle, heart, reach, wrist, pose);
       previousArms[index] = signature;
     });
     const night = style.variant === "dark" || style.variant === "amoled";

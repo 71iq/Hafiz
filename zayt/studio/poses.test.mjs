@@ -35,3 +35,18 @@ test("the drop returns to the poster shape at both ends of every idle loop", () 
     }
   }
 });
+
+test("the face and gestures match the still at each loop seam", () => {
+  for (const name of [...practiceNames, "warm", "wave", "shimmer", "milestone"]) {
+    const held = stillPose(name);
+    for (const t of [0, 4]) {
+      const p = idlePose(name, t);
+      for (const [key, value] of Object.entries(held.face)) {
+        assert.ok(Math.abs(p.face[key] - value) < 1e-8, name + " " + key);
+      }
+      for (const key of ["cheeks", "sweat", "spray", "scatter", "surprise", "fullness"]) {
+        assert.ok(Math.abs(p[key] - held[key]) < 1e-8, name + " " + key);
+      }
+    }
+  }
+});

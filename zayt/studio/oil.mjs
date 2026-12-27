@@ -56,6 +56,16 @@ export function oilMaterial(body, reflection) {
       tremble: 0,
       blush: 0.5,
       highlight: 1,
+      emphasis: 0,
+      sclera: 0,
+      wet: 0,
+      squeeze: 0,
+      clench: 0,
+      gape: 0,
+      lid: 0,
+      pupil: 0,
+      heartEyes: 0,
+      starEyes: 0,
       glow: 0,
       fillHeight: 0,
       sweep: -2,
@@ -81,6 +91,7 @@ export function oilMaterial(body, reflection) {
     varying mat3 normals;
     uniform sampler2D slices,reflection; uniform vec3 oil;
     uniform float body,joy,eyeArc,wink,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,browLift,mouthCurve,smile,roundMouth,tremble,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
+    uniform float emphasis,sclera,wet,squeeze,clench,gape,lid,pupil,heartEyes,starEyes;
     float bell(vec2 v){return exp(-dot(v,v));}
     float ink(float distance){float aa=max(fwidth(distance)*.60,.0006);return 1.-smoothstep(-aa,aa,distance);}
     // Trace from the front skin to the far side of the deformed drop. The
@@ -167,9 +178,9 @@ export function oilMaterial(body, reflection) {
         c+=vec3(.125,.112,.045)*bell(vec2((normal.x+.25)/.48,(normal.y-.13)/.22));
         // Internal return from the base, and a focused band opposite the key.
         float bottom=smoothstep(.1,.87,-normal.y);
-        float focus=bell(vec2((outDir.y-.59-.18*outDir.x)/.135,(outDir.x+.42)/.57));
+        float causticFocus=bell(vec2((outDir.y-.59-.18*outDir.x)/.135,(outDir.x+.42)/.57));
         float crescent=bell(vec2((normal.y+.76-.25*normal.x)/.078,(normal.x-.36)/.59));
-        float caustic=clamp(.75*focus+.9*crescent+.36*bottom,0.,1.);
+        float caustic=clamp(.75*causticFocus+.9*crescent+.36*bottom,0.,1.);
         c=mix(c,vec3(.942,.561,.003),bottom*.72);
         c=mix(c,vec3(1.,.941,.268),caustic*.76);
         c+=vec3(.15,.115,.025)*panel(outDir);
@@ -223,60 +234,120 @@ export function oilMaterial(body, reflection) {
           vec2 shoulder=vec2(-.84,.66);vec2 armEnd=mix(vec2(-.99,.60),vec2(-.045,.63),chest)-shoulder;
           vec2 nearArm=p.xy-shoulder-armEnd*clamp(dot(p.xy-shoulder,armEnd)/dot(armEnd,armEnd),0.,1.);
           c*=1.-vec3(.21,.32,.36)*chest*exp(-dot(nearArm,nearArm)/.023);
+          // Cool the brow just as the eyes widen.
+          c*=1.-vec3(.38,.27,.03)*emphasis*smoothstep(1.20,1.89,p.y)*sclera;
           // Reflect two softboxes in the curved iris. The bottom catches the oil's light.
           vec2 cheek=vec2((abs(p.x)-.609)/.199,(p.y-.983)/.125);
-          c=mix(c,vec3(1.,.295,.205),(.34+.42*blush)*bell(cheek));
+          c=mix(c,vec3(1.,.295,.205),min(.94,.34+.42*blush)*bell(cheek/(1.+.26*emphasis)));
           vec2 freckles=vec2(abs(p.x)-.592,p.y-.985);
           float dots=min(length(freckles-vec2(.073,.02))-.024,length(freckles-vec2(-.011,-.011))-.017);
           c=mix(c,vec3(1.,.86,.60),.83*ink(dots));
-          vec2 eye=vec2(abs(p.x-gaze)-.407,p.y-1.25-eyeY);
-          float rad=.192*eyeScale*(1.+.10*roundMouth);
+          // Move the pupil within the socket. A wide eye should retain its white rim.
+          float side=sign(p.x);
+          float travel=gaze*(1.-.78*sclera)*(1.-.8*wet);
+          float spacing=.407-.029*emphasis;
+          vec2 eye=vec2(abs(p.x-travel)-spacing,p.y-1.25-.046*emphasis-eyeY);
+          float rad=.192*eyeScale*(1.+.036*roundMouth+.562*emphasis+.129*wet);
           float arc=max(eyeArc,step(0.,p.x)*wink);
           float ey=rad*(.115+.885*eyeOpen); vec2 uv=eye/vec2(rad,ey*1.118);
           float eyeMask=ink((length(uv)-1.)*min(rad,ey));
+          vec2 socket=uv;
+          float wide=clamp(max(sclera,roundMouth+.42*tremble),0.,1.)*(1.-squeeze);
+          vec2 offset=vec2(side*(gaze-travel),pupil)/rad;
+          offset=clamp(offset,vec2(-.34),vec2(.34));
+          uv=(uv-offset)/max(.46,1.-.42*wide);
           vec3 iris=mix(vec3(.132,.06,.049),vec3(.77,.376,.084),smoothstep(.026,1.,-uv.y)*eyeOpen);
           iris=mix(iris,vec3(.088,.043,.048),.96*(1.-smoothstep(.58,.71,length(uv-vec2(0.,.064))))*eyeOpen);
           iris=mix(iris,vec3(.175,.065,.016),smoothstep(.857,.981,length(uv)));
           iris+=vec3(.23,.18,.143)*bell((uv-vec2(-.035,.56))/vec2(.71,.29));
+          if(heartEyes>0.){
+            vec2 h=vec2(abs(uv.x),uv.y+.05);
+            float heart=length(h-vec2(.288,.224))-.349;
+            float tip=max(h.x*1.05-h.y-.667,h.y-.16);
+            float shape=1.-smoothstep(-.05,.02,min(heart,tip));
+            iris=mix(iris,mix(vec3(.32,.04,.08),vec3(1.,.19,.30),shape),heartEyes);
+          }
+          if(starEyes>0.){
+            // A four-point reflection lights up the eyes during a milestone.
+            vec2 distance=abs(uv-vec2(0.,.02));
+            float star=1.-smoothstep(.89,.99,sqrt(distance.x)+sqrt(distance.y));
+            iris=mix(iris,vec3(1.,.88,.21),starEyes*star);
+          }
           vec2 glintUV=(p.xy-vec2(sign(p.x)*.407+gaze,1.25+eyeY))/rad;
+          glintUV=mix(glintUV,vec2(side*uv.x,uv.y),emphasis);
           float glint=ink(min(length(glintUV-vec2(-.288,.378))-.279,length(glintUV-vec2(.34,-.369))-.115))*smoothstep(.35,.91,eyeOpen);
+          glint*=1.-.84*starEyes;
           if(arc>0.){
-            float x=clamp(eye.x/.151,-1.,1.);
-            float arcY=.114*(1.-x*x)-.036;
-            float spine=arc*.151;
+            float span=.151+.084*emphasis;float x=clamp(eye.x/span,-1.,1.);
+            float arcY=(.114+.052*emphasis)*(1.-x*x)-.036;
+            float spine=arc*span;
             float along=clamp(eye.x,-spine,spine);
-            float endCap=mix(rad,.037,arc);
-            float halfHeight=mix(ey*1.118,.037,arc);
+            float endCap=mix(rad,.037+.014*emphasis,arc);
+            float halfHeight=mix(ey*1.118,.037+.014*emphasis,arc);
             vec2 lens=vec2((eye.x-along)/endCap,(eye.y-arc*arcY)/halfHeight);
             eyeMask=ink((length(lens)-1.)*min(endCap,halfHeight));
             iris=mix(iris,vec3(.16,.073,.048),arc);
             glint*=1.-arc;
           }
-          if(roundMouth>0. || tremble>0.){
-            float white=ink((length(uv)-1.)*min(rad,ey));
-            float wide=roundMouth+.42*tremble;
-            c=mix(c,vec3(1.,.967,.861),white*wide*(1.-arc)*smoothstep(.18,.72,eyeOpen));
-            eyeMask=mix(eyeMask,ink((length(uv)-.68)*min(rad,ey)),wide*(1.-arc)*smoothstep(.18,.72,eyeOpen));
+          float openEye=(1.-arc)*smoothstep(.18,.72,eyeOpen);
+          float lidEdge=lid*(.49+.34*socket.x);
+          float aperture=1.-smoothstep(.97-lidEdge,1.04-lidEdge,socket.y);
+          float outline=ink((length(socket)-1.)*min(rad,ey)-.018*emphasis);
+          if(wide>0.){
+            float mask=eyeMask*openEye*wide*aperture;
+            c=mix(c,vec3(.24,.094,.042),outline*wide*openEye*emphasis*aperture);
+            c=mix(c,vec3(1.,.975,.91),mask);
+            float irisEdge=ink((length(uv)-1.)*min(rad,ey));
+            eyeMask*=mix(1.,irisEdge,wide*openEye);
           }
-          c=mix(c,mix(iris,vec3(1.,.995,.98),glint*highlight),eyeMask);
-          float bx=(abs(p.x-gaze*.35)-.455)/.128;
-          float by=1.586+browHeight+.04*(1.-bx*bx)-.019*bx+browTilt*bx+browLift*sign(p.x);
-          float brow=ink(length(vec2(max(abs(bx)-.78,0.)*.111,p.y-by))-.028*clamp(1.-.45*abs(bx),.26,1.));
+          eyeMask*=mix(1.,aperture,openEye*emphasis);
+          if(wet>0.){
+            // Broad, luminous waterline and a second reflection from below.
+            float pool=smoothstep(.34,.49,-socket.y-.15*socket.x*socket.x);
+            iris=mix(iris,vec3(.24,.75,1.),.85*pool*wet);
+            iris+=vec3(.38,.45,.49)*wet*exp(-sq((socket.y+.44+.15*socket.x*socket.x)/.082));
+            glint=max(glint,wet*ink(length(uv-vec2(.37,.22))-.148)*openEye);
+          }
+          if(squeeze>0.){
+            // A pinched eyelid forms a pair of creases meeting at the nose.
+            vec2 tangent=vec2(.399,.18); float t=clamp(dot(vec2(eye.x+.162,abs(eye.y)),tangent)/dot(tangent,tangent),0.,1.);
+            float crease=length(vec2(eye.x+.162,abs(eye.y))-t*tangent);
+            eyeMask=mix(eyeMask,ink(crease-.066),squeeze);
+            iris=mix(iris,vec3(.18,.055,.045),squeeze);
+            glint*=1.-squeeze;
+          }
+          c=mix(c,mix(iris,vec3(1.,.995,.98),clamp(glint*highlight,0.,1.)),eyeMask);
+          float bx=(abs(p.x-travel*.35)-.455)/(.128+.12*emphasis);
+          float by=1.586+.103*emphasis+browHeight+.04*(1.-bx*bx)-.019*bx+browTilt*bx+browLift*sign(p.x);
+          float brow=ink(length(vec2(max(abs(bx)-.78,0.)*.111,p.y-by))-(.028+.026*emphasis)*clamp(1.-.45*abs(bx),.26,1.));
           c=mix(c,vec3(.34,.122,.023),brow);
-          float halfWidth=.135+.036*mouthCurve+.055*joy;
+          float halfWidth=(.135+.036*mouthCurve+.055*joy)*(1.+.51*emphasis);
           float x=clamp(p.x/halfWidth,-1.,1.);
-          float top=1.024+(.062+.009*mouthCurve-.045*joy)*smile*x*x;
+          float top=1.024-.146*emphasis+(.062+.009*mouthCurve-.045*joy)*smile*x*x*(1.+.54*emphasis);
           top+=.029*tremble*sin(7.8*x);
-          float bottom=top-.204*joy*(1.-x*x);
+          float bottom=top-(.204+.103*emphasis)*joy*(1.-x*x);
           float opening=length(vec2(p.x-halfWidth*x,p.y-clamp(p.y,bottom,top)));
-          float mouth=ink(opening-(.026-.009*joy));
+          float mouth=ink(opening-(.026+.022*emphasis-.009*joy));
           float tongue=ink(length(vec2(p.x*.77,p.y-.765))-.151)*smoothstep(.53,.97,joy);
+          float teeth=0.;
+          if (clench>0.){
+            float bite=abs(p.y-.82+.061*x*x)-.117;
+            float box=length(max(vec2(abs(p.x)-.243,bite+.05),0.))-.066;
+            mouth=mix(mouth,ink(box-.025),clench);
+            float seam=abs(p.y-.82+.061*x*x);
+            teeth=ink(box+.012)*clench*(.55+.45*smoothstep(.002,.018,seam));
+          }
           if(roundMouth>0.){
-            vec2 o=(p.xy-vec2(0.,.947))/vec2(.107,.131);
+            vec2 o=(p.xy-vec2(0.,.947-.131*gape))/vec2(.107+.107*gape,.131+.102*gape);
             mouth=mix(mouth,ink((length(o)-1.)*.107),roundMouth);
             tongue+=roundMouth*ink((length(o-vec2(0.,-1.08))-.65)*.107);
           }
-          c=mix(c,mix(vec3(.202,.066,.047),vec3(1.,.402,.34),tongue),mouth);
+          if(joy>0. && emphasis>0.){
+            tongue=mix(tongue,smoothstep(.13,.17,top-p.y-.086*x*x),emphasis*joy);
+            teeth=max(teeth,emphasis*joy*smoothstep(.72,.99,joy)*smoothstep(-.015,.007,p.y-top+.041-.046*x*x));
+          }
+          vec3 insideMouth=mix(vec3(.202,.066,.047),vec3(1.,.402,.34),clamp(tongue,0.,1.));
+          c=mix(c,mix(insideMouth,vec3(1.,.985,.9),teeth),mouth);
         }
       }
       // Retain contrast on dark surfaces while letting the background tint the oil.
