@@ -99,6 +99,7 @@ object WidgetLimits {
     "rest", "warm", "wave", "glow", "open", "shimmer", "milestone", "sit", "glow_halo", "open_halo", "warm_halo", "shimmer_halo",
     "eager", "bounce_up", "lean_in", "antsy", "ready", "sit_halo",
     "worried", "anxious", "panicked",
+    "bashful", "balance", "proud", "cherish", "beaming", "wistful", "startled", "flustered", "hopeful", "curious", "sleepy",
   )
   val LEVELS = setOf("none", "calm", "steady", "eager", "last", "rest")
   val FLAMES = setOf("lit", "unlit", "glow", "outline")

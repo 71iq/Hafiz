@@ -1,7 +1,7 @@
 import type { PlatformOSType } from "react-native";
 import type { ThemePalette } from "@/lib/settings/context";
 import { GROWTH, POSTERS, STILLS } from "./stills";
-import { MOMENTS, type ZaytMoment, type ZaytPose } from "./machine";
+import { firstWeekPose, MOMENTS, type ZaytMoment, type ZaytPose } from "./machine";
 
 export type ZaytTier = keyof typeof STILLS;
 /** The moments the in-app Rive surface plays (lib/zayt/machine.ts). */
@@ -47,8 +47,15 @@ export function zaytPoseStill(tier: "S" | "M", pose: ZaytPose, theme: ZaytTheme 
  * The poster for a request: a pose's still, or a moment's poster, which conveys the event where
  * the surface cannot play it (reduced motion, iOS, a missing player, a moment already shown).
  */
-export function zaytPoster(tier: "S" | "M", animation: ZaytRequest["animation"], theme: ZaytTheme | boolean): number {
+export function zaytPoster(
+  tier: "S" | "M",
+  animation: ZaytRequest["animation"],
+  theme: ZaytTheme | boolean,
+  firstWeekDay?: number,
+): number {
   if (isZaytPose(animation)) return zaytPoseStill(tier, animation, theme);
+  const first = firstWeekPose(animation, firstWeekDay);
+  if (first) return zaytPoseStill(tier, first, theme);
   const posters: Partial<Record<ZaytMoment, Asset>> = POSTERS[tier];
   const poster = posters[animation];
   return poster ? assetFor(poster, theme) : zaytPoseStill(tier, MOMENTS[animation].pose, theme);

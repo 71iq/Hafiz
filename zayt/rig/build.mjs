@@ -175,6 +175,14 @@ const greetings = ["A17b", "A17c"].map((id) => ({
 }));
 const events = jobs.filter((j) => /^[AG]/.test(j.id) && !["A01", "A02", "A19"].includes(j.id));
 
+for (const job of jobs.filter((j) => j.id === "A07")) {
+  events.push({
+    ...job,
+    id: "A07week",
+    key: job.key.replace("A07", "A07week"),
+  });
+}
+
 // Directly sample the editable 3D scene at the player's frame rate. No gallery export is required.
 await camera(
   async (capture) => {

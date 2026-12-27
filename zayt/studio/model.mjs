@@ -30,7 +30,7 @@ function armSurface() {
   geometry.setIndex(indices);
   return geometry;
 }
-function shapeArm(mesh, sign, angle, heart, reach, wrist) {
+function shapeArm(mesh, sign, angle, heart, reach, wrist, cheeks) {
   const anchor = point([sign * 0.846, 1.064, 0.09]),
     axis = point([sign * Math.sin(angle), -Math.cos(angle), 0.23]).normalize();
   const knots = [
@@ -52,6 +52,18 @@ function shapeArm(mesh, sign, angle, heart, reach, wrist) {
     [-0.45, 0.63, 0.82],
     [-0.03, 0.73, 0.85],
   ];
+  if (cheeks) {
+    const hands = [
+      [0.75, 0.86, 0.22],
+      [0.94, 0.67, 0.55],
+      [0.78, 0.7, 0.78],
+      [0.48, 0.85, 0.87],
+    ];
+    knots.forEach((v, i) => {
+      const [x, y, z] = hands[i];
+      v.lerp(point([sign * x, y, z]), cheeks);
+    });
+  }
   const curve = new THREE.CatmullRomCurve3(knots.map((v, i) => v.lerp(point(chest[i]), heart)));
   const coords = mesh.geometry.attributes.position;
   for (let row = 0; row <= armRings; row++) {
@@ -115,7 +127,11 @@ function blade(length, width) {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.43 });
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    roughness: 0.43,
+  });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
@@ -219,7 +235,10 @@ export function buildRig(scene) {
   const drop = new THREE.Mesh(liquid.geometry, body);
   drop.scale.z = 0.81;
   torso.add(drop);
-  const bark = new THREE.MeshStandardMaterial({ color: 0x70401e, roughness: 0.94 });
+  const bark = new THREE.MeshStandardMaterial({
+    color: 0x70401e,
+    roughness: 0.94,
+  });
   sprig.position.set(0, 2.731, 0.012);
   tube(
     sprig,
@@ -267,7 +286,12 @@ export function buildRig(scene) {
   outline.bezierCurveTo(0.29, 1, 0.95, 0.97, 0.95, 0.35);
   outline.bezierCurveTo(0.95, -0.21, 0.19, -0.72, 0, -0.9);
   const heart = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(outline, { depth: 0.13, bevelThickness: 0.18, bevelSize: 0.12, bevelSegments: 8 }),
+    new THREE.ExtrudeGeometry(outline, {
+      depth: 0.13,
+      bevelThickness: 0.18,
+      bevelSize: 0.12,
+      bevelSegments: 8,
+    }),
     new THREE.MeshStandardMaterial({ color: 0xff5053, roughness: 0.36 }),
   );
   scene.add(dew, heart);
@@ -394,8 +418,8 @@ export function buildRig(scene) {
         heart = index ? 0 : pose.chest;
       const reach = pose.arms[index] === 29 ? 0 : pose.reach || 0;
       const wrist = ((pose.wrists?.[index] || 0) * Math.PI) / 180;
-      const signature = [angle, heart, reach, wrist].join(",");
-      if (signature !== previousArms[index]) shapeArm(arm, sign, angle, heart, reach, wrist);
+      const signature = [angle, heart, reach, wrist, pose.cheeks].join(",");
+      if (signature !== previousArms[index]) shapeArm(arm, sign, angle, heart, reach, wrist, pose.cheeks);
       previousArms[index] = signature;
     });
     const night = style.variant === "dark" || style.variant === "amoled";

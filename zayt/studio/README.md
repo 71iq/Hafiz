@@ -9,9 +9,10 @@ npm install --prefix "$HOME/.cache/hafiz-rive-author" --ignore-scripts --no-save
 node zayt/rig/build.mjs "$HOME/.cache/hafiz-rive-author" "$HOME/.cache/hafiz-zayt-studio/rig-frames"
 node zayt/studio/catalog.mjs --registry-only
 node scripts/widget-zayt/render.mjs
+node scripts/widget-zayt/skies.mjs
 ```
 
-The rig builder samples the model directly at 24 fps for actions and 12 fps for resting poses. The three greetings are a wink, a bouncing bead of oil and a hand over the heart. It writes the stills, loading image, reminder icons and playback table. Each performance contains only its own trimmed textures. Keep the gallery movies out of the app import graph. The Android launcher uses WebP frames from the same camera and model. The widget renderer writes its own `hafiz_zayt_*` stills and animation lists. The three deadline expressions keep their original timing.
+The rig builder samples the model directly at 24 fps for actions and 12 fps for resting poses. Home greetings show a wink, a wave or a bead catch, and a hand over the heart. At the first lifetime tier the earned trick replaces the second greeting. The first week uses the A20 levels, the day-three A07 and a day-seven A07week finale. It writes the stills, loading image, reminder icons and playback table. Each performance contains only its own trimmed textures. Keep the gallery movies out of the app import graph. The Android launcher uses WebP frames from the same camera and model. The widget renderer writes its own `hafiz_zayt_*` stills and animation lists. Two performances share each of the three deadline windows. Small frames are shared where a gesture returns to the same pose. Keep the decoded frame limit in the widget tests.
 
 ## Reference gallery
 

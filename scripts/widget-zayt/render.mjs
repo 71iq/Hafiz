@@ -23,6 +23,14 @@ const art = {
   worried: "worried",
   anxious: "anxious",
   panicked: "panicked",
+  bashful: "bashful",
+  balance: "balance",
+  proud: "proud",
+  cherish: "cherish",
+  beaming: "shimmer",
+  wistful: "wistful",
+  startled: "startled",
+  flustered: "flustered",
 };
 
 // A positive expression is reserved for a greeting or an actual success. A day with
@@ -41,6 +49,9 @@ function held(name) {
   return p;
 }
 
+// A launcher can load hidden layers. Bound the new loops to three unique frames
+// and reserve the largest images for held poses, not fast flight frames.
+const reactions = new Set(["bashful", "balance", "proud", "cherish", "beaming", "wistful", "startled", "flustered"]);
 const images = new Map();
 const timelines = new Map();
 function register(key, pose, width = 160) {
@@ -52,7 +63,7 @@ for (const name of Object.keys(art)) {
   // Only the selected poster sizes the ImageView. Use a smaller copy in the player:
   // the launcher can inflate every hidden ViewFlipper layer at once.
   register(name, held(name), 500);
-  register(frame(name), held(name), 200);
+  register(frame(name), held(name), reactions.has(name) ? 150 : 200);
 }
 function clip(name, frames, once = false) {
   timelines.set(name, { frames, once });
@@ -61,7 +72,7 @@ function blink(name) {
   const p = held(name);
   p.face.eyeOpen = 0.023;
   p.face.eyeArc = 0;
-  return register(name + "_blink", p);
+  return register(name + "_blink", p, reactions.has(name) ? 110 : 160);
 }
 for (const [name, layer] of [
   ["idle", "idle_loop"],
@@ -142,7 +153,7 @@ for (const name of ["done", "milestone"]) {
     const pose = blend(held(name), p, weight);
     pose.sparkleCount = p.sparkleCount;
     pose.burst = p.burst;
-    action.push([register(event + "_" + i, pose), Math.round((1000 * length) / n)]);
+    action.push([register(event + "_" + i, pose, 145), Math.round((1000 * length) / n)]);
   }
   clip(event, [...action, ...breath, ...breath, [frame(name), 1000]], true);
 }
@@ -158,7 +169,7 @@ for (let i = 1; i < 17; i++) {
   p.bend = 0.064 * Math.cos(t * 4 * Math.PI) * Math.sin(Math.PI * t);
   p.leaf -= 12 * turn;
   p.face.wink = Math.min(1, Math.max(0, 4 - Math.abs(i - 10) * 1.65));
-  wave.push([register("wave_" + i, p), 74]);
+  wave.push([register("wave_" + i, p, 145), 74]);
 }
 clip("wave", [...wave, [frame("welcome"), 1000]], true);
 
@@ -180,6 +191,21 @@ for (const [name, durations] of Object.entries({
   );
 }
 
+for (const name of reactions) {
+  const urgent = ["wistful", "startled", "flustered"].includes(name);
+  const beat = name === "flustered" ? 0.62 : 1.1;
+  const pose = idlePose(art[name], beat);
+  // Keep the tilted foot inside the compact frame's lower guard row.
+  if (name === "wistful") pose.root[1] += 0.025;
+  const gesture = register(name + "_gesture", pose, 125);
+  clip(name + "_loop", [
+    [frame(name), urgent ? 1840 : 2390],
+    [gesture, urgent ? 360 : 540],
+    [frame(name), urgent ? 780 : 1610],
+    [blink(name), 150],
+    [frame(name), urgent ? 1240 : 2150],
+  ]);
+}
 const prefix = "hafiz_zayt_";
 const target = path.join(androidRes, "drawable-nodpi");
 await camera(async (draw) => {

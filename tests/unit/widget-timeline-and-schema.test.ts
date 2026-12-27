@@ -193,14 +193,15 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     const sleep = profile === "child" ? 20 : 23;
     const history = [...days("done", "2026-11-10", "2026-11-19"), ...days("grace", "2026-11-20", "2026-11-21")];
     const options = { profile, zaytTalks: false, sleepMinutes: sleep * 60, days: [...history, ...days("done", "2026-11-22", "2026-11-22")], now: at(D, 6) };
-    const faces = ["worried", "anxious", "panicked"];
+    const alternate = ["wistful", "startled", "flustered"];
+    const faces = ["worried", "anxious", "panicked", ...alternate];
     for (const makeUp of [false, true]) {
       const input = makeUp ? { ...options, days: history } : options;
       const end = makeUp ? at(D, 12, 30) : at(D, sleep);
       const moments = [4, 2, 1].map((h) => new Date(end.getTime() - h * 60 * MINUTE));
       const timeline = build(input);
       const poses = moments.map((t) => entryAt(timeline, t).pose);
-      if (profile === "self") expect(poses).toEqual(faces);
+      if (profile === "self") expect(poses).toEqual(alternate);
       else for (const pose of poses) expect(faces).not.toContain(pose);
       const withoutArt = build({ ...input, showZayt: false });
       for (const t of moments) {
@@ -236,6 +237,15 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     expect(hidden.contentDescription).not.toMatch(/[0-9٠-٩]/);
   });
 
+  it("lets a new learner meet five different moods before any streak and balances a drop on return", () => {
+    const fresh = build({ now: at(D, 1), plan: pagePlan() });
+    const samples = [4, 8, 13, 19, 23].map(hour => entryAt(fresh, at(D, hour)));
+    expect(samples.map(e => e.pose)).toEqual(["bashful", "wave", "curious", "hopeful", "sleepy"]);
+    expect(samples.every(e => e.count === null && e.tap === "wird")).toBe(true);
+    const back = build({ now: at(D, 9), days: days("done", "2026-11-22", "2026-11-22") });
+    expect(back.entries[0].pose).toBe("balance");
+  });
+
   it("switches the ordinary practice pose at local noon without changing the action", () => {
     const t = build({ now: at(D, 8), days: days("done", "2026-11-11", "2026-11-22") });
     const morning = entryAt(t, at(D, 11, 59));
@@ -251,7 +261,8 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
       const steady = entryAt(timeline, at(D, 18));
       expect(["begin", "earn_back_open"]).toContain(calm.state);
       expect(steady).toMatchObject({ state: calm.state, level: "steady" });
-      expect(WIDGET_POSE_SETS.warm).toContain(steady.pose);
+      if (calm.state === "begin") expect(steady.pose).toBe("hopeful");
+      else expect(WIDGET_POSE_SETS.warm).toContain(steady.pose);
       expect(steady.pose).not.toBe(calm.pose);
     }
   });

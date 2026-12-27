@@ -273,7 +273,7 @@ export type SessionEndModel = Readonly<{
   zayt: Readonly<{
     clip: SessionClip;
     animation: ZaytSmallAnimation;
-    /** A20's first-week level, 1 to 6, or null for any other clip. */
+    /** The first-week animation level or 7 for the first-week finale. */
     firstWeekDay: number | null;
     /** The lifetime tier (5.9), whose trick every A07 plays from then on. */
     lifetimeTier: number;

@@ -317,6 +317,48 @@
         "beige": "S/curious.webp",
         "dark": "S/curious.webp",
         "amoled": "S/curious.webp"
+      },
+      "bashful": {
+        "light": "S/bashful.webp",
+        "beige": "S/bashful.webp",
+        "dark": "S/bashful.webp",
+        "amoled": "S/bashful.webp"
+      },
+      "balance": {
+        "light": "S/balance.webp",
+        "beige": "S/balance.webp",
+        "dark": "S/balance.webp",
+        "amoled": "S/balance.webp"
+      },
+      "proud": {
+        "light": "S/proud.webp",
+        "beige": "S/proud.webp",
+        "dark": "S/proud.webp",
+        "amoled": "S/proud.webp"
+      },
+      "cherish": {
+        "light": "S/cherish.webp",
+        "beige": "S/cherish.webp",
+        "dark": "S/cherish.webp",
+        "amoled": "S/cherish.webp"
+      },
+      "wistful": {
+        "light": "S/wistful.webp",
+        "beige": "S/wistful.webp",
+        "dark": "S/wistful.webp",
+        "amoled": "S/wistful.webp"
+      },
+      "startled": {
+        "light": "S/startled.webp",
+        "beige": "S/startled.webp",
+        "dark": "S/startled.webp",
+        "amoled": "S/startled.webp"
+      },
+      "flustered": {
+        "light": "S/flustered.webp",
+        "beige": "S/flustered.webp",
+        "dark": "S/flustered.webp",
+        "amoled": "S/flustered.webp"
       }
     },
     "M": {

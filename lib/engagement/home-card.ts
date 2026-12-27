@@ -16,6 +16,7 @@ import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { copyMetaOf, copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { EngagementView } from "@/lib/engagement/describe";
+import { completionPose, firstHello } from "@/lib/zayt/expressions";
 import { deadlineExpression, stakeLine } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isStakeKind } from "@/lib/engagement/evening";
@@ -177,6 +178,7 @@ export type HomeZayt = Readonly<{
   slot: string;
   /** 5.9: the lifetime tier whose scene prop sits behind the still, 0 to 8; 0 shows none. */
   growth: number;
+  practiceDays: number;
 }>;
 
 export type HomeCardModel = Readonly<{
@@ -779,6 +781,18 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       facts.showStreak && !input.calmEvenings && input.showDeadline !== false
         ? deadlineExpression(facts, input.snapshot, times, now)
         : null;
+    const art = () => {
+      if (concerned) return concerned;
+      if ((dayState === "DAY-START" || dayState === "DAY-NOPLAN") && facts.lifetime === 0) {
+        return firstHello(deadline.phase, hourOf(input));
+      }
+      if (dayState === "DAY-OPEN" && pose === "warm" && facts.firstWeekDay === 1) return "balance";
+      if (dayState === "DAY-DONE" && pose === "done" && !offAppDay) {
+        const smile = completionPose(facts.lifetime);
+        return smile === "beaming" ? "shimmer" : smile;
+      }
+      return homeZaytArt(pose, dayState, deadline.phase, hourOf(input));
+    };
     const mood = homeZaytMood(pose);
     const family = speechFamily(input, pose, monthMetToday);
     // A cheer's wave stands in for the warm still, so the day's stored line keeps its warm slot (D-10).
@@ -789,11 +803,12 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     zayt = {
       pose,
       mood,
-      art: concerned ?? homeZaytArt(pose, dayState, deadline.phase, hourOf(input)),
+      art: art(),
       height: homeZaytHeight(pose),
       speech,
       slot,
       growth: Math.min(facts.lifetimeTier, ZAYT_GROWTH_TIERS),
+      practiceDays: facts.lifetime,
     };
   }
 

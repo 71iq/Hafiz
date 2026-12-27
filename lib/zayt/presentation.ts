@@ -239,6 +239,9 @@ export function widgetZaytMood(pose: string): ZaytMoodFamily {
       return "eager";
     case "sit":
       return "rest";
+    case "proud":
+    case "beaming":
+    case "cherish":
     case "shimmer":
     case "milestone":
       return "celebrate";

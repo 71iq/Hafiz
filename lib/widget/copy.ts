@@ -1,3 +1,4 @@
+import { completionPose, firstHello } from "@/lib/zayt/expressions";
 import { setFifo } from "@/lib/bounded-cache";
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
@@ -833,7 +834,18 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const morning = clock.minutesOf(at) < NOON;
   // Reuse the launcher layers for the two calm performances.
   // An open morning stretches, then the afternoon tilts into a one-handed wave.
-  const dayPose = state === "open_day" && poseSet === "calm" ? (morning ? "rest" : "wave") : null;
+  const drawing = (): WidgetPose => {
+    if (expression) return expression;
+    if (monthMetToday) return "milestone";
+    if (state === "begin" && lifetime === 0) return firstHello(deadline.phase, Math.floor(clock.minutesOf(at) / 60));
+    if (state === "open_day" && facts.firstWeekDay === 1) return "balance";
+    if (state === "open_day" && poseSet === "calm") return morning ? "rest" : "wave";
+    if (state === "done" && !facts.offAppToday) {
+      const smile = completionPose(lifetime);
+      if (smile !== "content") return smile;
+    }
+    return widgetPose(poseSet, date, scene);
+  };
   const lineOptions = {
     language,
     showStreak,
@@ -1032,9 +1044,7 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
       state,
       level: entryLevel,
       scene,
-      pose: input.showZayt
-        ? (expression ?? dayPose ?? widgetPose(monthMetToday ? "milestone" : poseSet, date, scene))
-        : null,
+      pose: input.showZayt ? drawing() : null,
       flame,
       tier: Math.min(WIDGET_MAX_TIER, facts.lifetimeTier),
       count,

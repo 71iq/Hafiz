@@ -1073,6 +1073,11 @@ export function poseFamily(
   switch (pose) {
     case null:
       return null;
+    case "bashful":
+    case "balance":
+    case "hopeful":
+    case "curious":
+    case "sleepy":
     case "rest":
     case "wave":
       return "calm";
@@ -1089,6 +1094,9 @@ export function poseFamily(
     case "antsy":
     case "ready":
       return "eager";
+    case "wistful":
+    case "startled":
+    case "flustered":
     case "worried":
     case "anxious":
     case "panicked":
@@ -1096,6 +1104,9 @@ export function poseFamily(
     case "sit":
     case "sit_halo":
       return "rest";
+    case "proud":
+    case "beaming":
+    case "cherish":
     case "shimmer":
     case "shimmer_halo":
     case "milestone":

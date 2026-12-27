@@ -34,6 +34,9 @@ export function rest() {
     wrists: [0, 0],
     reach: 0,
     chest: 0,
+    cheeks: 0,
+    bead: [1.33, 1.55, 0],
+    heart: [-1.1, 2.03, 0],
     twig: 0,
     twirl: 0,
     leaf: 0,
@@ -245,7 +248,17 @@ export function sample(job, t) {
 function actionPose(job, t) {
   const p = rest();
   if (!t || t >= job.seconds || !job.seconds) return p;
-  if (job.id === "A07" || job.id === "A15") milestone(p, t, job.id === "A15");
+  if (job.id === "A07week") {
+    milestone(p, t, false);
+    // The bead from day one turns to a heart as the seven sparks settle.
+    const catchIt = accent(t, 1.38, 1.85, 2.37, 2.84);
+    p.chest = catchIt;
+    p.heart = [-1.03, 1.65 + 1.29 * ease(t, 1.61, 2.84), 0.32 * accent(t, 1.65, 1.98, 2.44, 2.81)];
+    p.face.eyeArc = Math.max(p.face.eyeArc, accent(t, 1.73, 1.96, 2.25, 2.52));
+    p.face.blush += 0.38 * catchIt;
+    p.lean += 4 * rad * catchIt;
+    p.glow += 0.25 * catchIt;
+  } else if (job.id === "A07" || job.id === "A15") milestone(p, t, job.id === "A15");
   else perform(p, job, t);
   return p;
 }
@@ -260,6 +273,13 @@ export const practiceNames = [
   "panicked",
   "hopeful",
   "curious",
+  "bashful",
+  "balance",
+  "proud",
+  "cherish",
+  "wistful",
+  "startled",
+  "flustered",
 ];
 export const stillNames = [
   "rest",
@@ -282,6 +302,89 @@ export function stillPose(name) {
   const p = rest();
   switch (name) {
     case "rest":
+      break;
+    case "bashful":
+      p.cheeks = 1;
+      p.lean = 5 * rad;
+      p.root[1] = 0.022;
+      p.leaf = -14;
+      p.twig = -9;
+      p.face.browHeight = 0.066;
+      p.face.gaze = 0.052;
+      p.face.eyeY = 0.043;
+      p.face.mouthCurve = -0.7;
+      p.face.blush = 1;
+      stretch(p, -0.068);
+      break;
+    case "balance":
+      openArms(p, 48, 107, 1);
+      p.bead = [1.367, 1.616, 0.173];
+      p.face.gaze = 0.088;
+      p.face.eyeY = 0.051;
+      p.face.browLift = 0.065;
+      p.face.browHeight = 0.055;
+      p.face.joy = 0.46;
+      p.leafFollower = -17;
+      p.kick[0] = 0.51;
+      break;
+    case "proud":
+      openArms(p, 71, 141, 1);
+      p.wrists[1] = -18;
+      p.kick[1] = 0.68;
+      p.lean = -5 * rad;
+      p.root[1] = 0.025;
+      p.face.wink = 1;
+      happy(p, 0.97, 0);
+      p.twig = 10;
+      break;
+    case "cherish":
+      p.heart = [-1.073, 2.04, 0.29];
+      p.face.eyeY = 0.087;
+      p.face.gaze = -0.075;
+      p.face.browHeight = 0.092;
+      p.face.blush = 0.89;
+      p.face.joy = 0.46;
+      p.lean = 3 * rad;
+      openArms(p, 129, 58, 1);
+      p.kick[0] = 0.38;
+      break;
+    case "wistful":
+      p.cheeks = 0.9;
+      p.face.smile = -0.7;
+      p.face.browTilt = -0.115;
+      p.face.eyeY = 0.04;
+      p.face.gaze = -0.034;
+      p.face.eyeOpen = 1.13;
+      p.face.blush = 0.23;
+      p.twig = -18;
+      p.leafFollower = -9;
+      stretch(p, -0.09);
+      break;
+    case "startled":
+      p.face.smile = -0.51;
+      p.face.tremble = 0.84;
+      p.face.browHeight = 0.097;
+      p.face.browTilt = -0.115;
+      p.face.eyeOpen = 1.16;
+      p.face.gaze = 0.069;
+      p.face.blush = 0.09;
+      p.leaf = 23;
+      p.chest = 1;
+      p.arms[1] = 97;
+      p.lean = 6 * rad;
+      p.kick[0] = 0.55;
+      break;
+    case "flustered":
+      Object.assign(p, stillPose("panicked"));
+      openArms(p, 152, 146, 1);
+      p.lean = -5 * rad;
+      p.root[1] = 0.045;
+      p.twig = 26;
+      p.kick = [0.14, 0.69];
+      p.wrists = [-25, 21];
+      p.face.browTilt = -0.135;
+      p.face.browHeight = 0.145;
+      p.face.eyeOpen = 1.2;
       break;
     case "hopeful":
       // Weight on the front foot, the first breath of a stretch.
@@ -515,7 +618,10 @@ export function blend(a, b, factor) {
 }
 export function bridgeFrames(job) {
   const last = job.nominal_samples - 1;
-  return { fromFrame: Math.round(0.23 * last), toFrame: Math.round(0.69 * last) };
+  return {
+    fromFrame: Math.round(0.23 * last),
+    toFrame: Math.round(0.69 * last),
+  };
 }
 function transition(job, t) {
   const { fromFrame, toFrame } = bridgeFrames(job);
@@ -541,7 +647,7 @@ function daily(p, id, t, level) {
     week = id === "A20";
   const launch = 0.16,
     land = turn ? 0.66 : 0.52;
-  hop(p, t, turn ? 0.37 : leaf ? 0.285 : week ? 0.28 : 0.31, land - launch, launch);
+  if (!week || level !== 2) hop(p, t, turn ? 0.37 : leaf ? 0.285 : week ? 0.28 : 0.31, land - launch, launch);
   const act = accent(t, 0.07, 0.29, land - 0.03, land + 0.34);
   p.lean = rad * (turn ? 6 : -3.5) * act;
   openArms(p, turn ? 88 : leaf ? 58 : 65, turn ? 53 : leaf ? 88 : 63, act);
@@ -586,7 +692,36 @@ function daily(p, id, t, level) {
       p.sweepGain = accent(t, 0.25, 0.53, 0.9, 1.36);
       p.glow = (0.6 + 0.061 * level) * accent(t, 0.21, 0.68, 0.99, 1.49);
       p.arms[1] += (level - 1) * 4.5 * accent(t, 0.2, 0.43, 0.67, 0.97);
-      if (level === 6) burst(p, t, 0.69, 1.28, 1);
+      // The fill still marks the day. A different bit of acting carries each return.
+      const beat = accent(t, 0.53, 0.83, 1.16, 1.49);
+      if (level === 1) {
+        p.bead = [0.641, 2.68 - 0.16 * beat, 0.157 * beat];
+        p.face.eyeY = 0.106 * beat;
+        p.face.gaze = 0.077 * beat;
+        p.leafFollower -= 16 * beat;
+        p.arms[1] += 48 * beat;
+      } else if (level === 2) {
+        greet(p, "A17b", t);
+        p.face.wink = accent(t, 1.29, 1.4, 1.46, 1.56);
+      } else if (level === 4) {
+        p.twirl = 2 * pi * ease(t, 0.55, 1.42);
+        p.face.eyeY = 0.09 * beat;
+        p.arms[0] += 78 * beat;
+        p.face.wink = accent(t, 1.16, 1.25, 1.32, 1.48);
+      } else if (level === 5) {
+        const u = phase(t, 0.47, 1.39);
+        p.bead = [-1.23 * Math.cos(pi * u), 1.62 + 1.78 * Math.sin(pi * u), 0.17 * accent(t, 0.27, 0.48, 1.39, 1.6)];
+        p.face.eyeY = 0.09 * beat;
+        p.face.gaze = 0.102 * (2 * u - 1) * accent(t, 0.27, 0.51, 1.39, 1.59);
+        p.arms[0] += 72 * accent(t, 0.26, 0.44, 0.55, 0.93);
+        p.arms[1] += 86 * accent(t, 0.84, 1.22, 1.4, 1.64);
+      } else if (level === 6) {
+        burst(p, t, 0.69, 1.28, 1);
+        p.chest = beat;
+        p.face.eyeArc = Math.max(p.face.eyeArc, beat);
+        p.bead = [-1.05, 1.33 + 1.11 * ease(t, 0.64, 1.38), 0.175 * beat];
+        p.face.blush += 0.4 * beat;
+      }
     }
   }
   if (leaf || turn) blink(p, t, 1.16, 0.025);
@@ -810,7 +945,52 @@ function breathPose(name, t) {
     p.face.eyeArc *= 1 - accent(t, 0.69, 0.98, 2.41, 2.73);
   }
   // One small thought per breath. The eyes lead the action, the sprig settles last.
-  if (name === "hopeful") {
+  if (name === "bashful" || name === "wistful") {
+    const peek = accent(t, 0.35, 0.75, 1.35, 1.95);
+    p.cheeks -= 0.32 * peek;
+    p.face.gaze -= 0.165 * peek;
+    p.lean -= 7 * rad * peek;
+    stretch(p, 0.045 * peek);
+    p.leaf += 16 * peek;
+    if (name === "bashful") p.face.joy = 0.58 * peek;
+  } else if (name === "balance") {
+    // Watch the little bead leave the palm, then catch it with a soft wrist.
+    const flight = phase(t, 0.69, 1.51),
+      catchIt = accent(t, 1.4, 1.54, 1.6, 1.91);
+    p.bead[1] += 3.57 * flight * (1 - flight) + 0.045 * breath - 0.085 * catchIt;
+    p.bead[0] -= 0.13 * Math.sin(pi * flight);
+    p.face.gaze -= 0.102 * look;
+    p.face.eyeY += 0.038 * look;
+    p.arms[1] += 11 * accent(t, 0.51, 0.72, 0.8, 1.03) - 9 * catchIt;
+    p.wrists[1] += 19 * look;
+    p.spin -= 0.09 * look;
+    stretch(p, -0.054 * catchIt);
+  } else if (name === "proud") {
+    p.face.wink = 1 - accent(t, 0.75, 1.02, 2.97, 3.18);
+    p.arms[1] += 11 * look;
+    p.wrists[1] += 31 * Math.sin(4 * pi * phase(t, 0.41, 1.64));
+    p.kick[1] += 0.46 * look;
+  } else if (name === "cherish") {
+    p.heart[1] += 0.36 * breath;
+    p.heart[2] *= 1 + 0.16 * Math.sin(4 * pi * phase(t, 0.53, 1.59));
+    p.face.gaze -= 0.08 * look;
+    p.face.eyeArc = accent(t, 1.66, 1.91, 2.48, 2.95);
+    p.arms[0] += 17 * look;
+  } else if (name === "startled") {
+    p.face.gaze -= 0.215 * look;
+    p.arms[1] += 33 * look;
+    p.lean -= 10 * rad * look;
+    p.twig -= 21 * look;
+  } else if (name === "flustered") {
+    const shift = Math.sin(4 * pi * phase(t, 0.4, 1.86));
+    p.lean += rad * (8 * look + 6 * shift);
+    p.arms[0] -= 19 * shift;
+    p.arms[1] += 17 * shift;
+    p.kick[0] += 0.7 * look;
+    p.kick[1] -= 0.59 * look;
+    p.twig -= 22 * look;
+    p.leafFollower += 22 * shift;
+  } else if (name === "hopeful") {
     const rise = accent(t, 0.35, 1.05, 1.23, 2.24);
     const settle = accent(t, 1.4, 1.83, 1.94, 2.34);
     stretch(p, 0.046 * rise - 0.047 * settle);

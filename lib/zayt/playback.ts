@@ -1,6 +1,6 @@
 import { files, performances } from "./performances";
 import { isZaytPose, type ZaytRequest, type ZaytTheme } from "./animations";
-import { MOMENTS, zaytMoment, type ZaytPose } from "./machine";
+import { zaytMoment, type ZaytPose } from "./machine";
 
 export type Phase = "event" | "growth" | "arrive" | "idle" | "leave" | "hello";
 
@@ -21,12 +21,20 @@ export const greetingLimit = greetings.length;
 export function zaytPlayback(request: ZaytRequest, theme: ZaytTheme, phase: Phase, greeting = 0) {
   const { animation, tier } = request;
   const action = isZaytPose(animation) ? null : zaytMoment(animation, request.firstWeekDay, request.lifetimeTier);
-  const pose: ZaytPose = isZaytPose(animation) ? animation : MOMENTS[animation].pose;
+  const pose: ZaytPose = isZaytPose(animation) ? animation : action!.pose;
 
   let name: string = pose;
   if (phase === "event") name = action?.clip ?? pose;
   if (phase === "growth") name = action?.growthClip ?? pose;
-  if (phase === "hello") name = greetings[greeting] ?? greetings[0];
+  if (phase === "hello") {
+    name = greetings[greeting] ?? greetings[0];
+    // A beginner sees the wave before the bead catch makes its debut.
+    if (greeting === 1 && request.firstWeekDay !== undefined && request.firstWeekDay < 2) name = "A04";
+    // On Home a second hello lets the learner ask for the trick already earned.
+    if (!action && greeting === 1 && request.lifetimeTier) {
+      name = zaytMoment("A07", undefined, request.lifetimeTier).growthClip ?? name;
+    }
+  }
   const perf = performances[tier][name] ?? performances.S[name] ?? performances.M[name];
   const bridge = phase === "leave" || phase === "arrive";
   const timeline = bridge ? phase : phase === "idle" || performances[tier][name] ? "Zayt" : tier;

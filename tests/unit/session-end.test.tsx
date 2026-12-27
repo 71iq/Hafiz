@@ -252,7 +252,7 @@ describe("session-end model: moments, celebrations, one-mention and D-55 offers"
     expect(day1.zayt).toMatchObject({ clip: "A20", animation: "A20", firstWeekDay: 1, speech: { key: "se.z.first1" } });
     expect(model(seRun(SE_TODAY, 5)).zayt).toMatchObject({ clip: "A20", firstWeekDay: 5 });
     expect(model(seRun(SE_TODAY, 3)).zayt).toMatchObject({ clip: "A07", speech: { key: "se.z.first3" } });
-    expect(model(seRun(SE_TODAY, 7)).zayt?.clip).toBe("A07");
+    expect(model(seRun(SE_TODAY, 7)).zayt).toMatchObject({ clip: "A07", firstWeekDay: 7 });
     expect(model([...seRun(addDays(SE_TODAY, -2), 2), { localDate: yesterday, status: "grace", fullMet: false }, { localDate: SE_TODAY, status: "done", fullMet: false }]).card?.title.text).toBe(
       "A grace day covered yesterday. This is your day 3.",
     );

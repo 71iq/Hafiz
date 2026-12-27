@@ -136,7 +136,7 @@ function ZaytSlot(props: Props & { focused: boolean; taps: Greetings }) {
   const poster =
     waiting || (visible && started && !failed)
       ? zaytPoseStill(tier, "rest", theme)
-      : zaytPoster(tier, animation, theme);
+      : zaytPoster(tier, animation, theme, props.firstWeekDay);
   const [decoded, setDecoded] = useState<number | null>(null);
   const shown = useCallback(() => setDecoded(poster), [poster]);
   const mounted = visible && !failed && (!event || pending || started) && decoded === poster;

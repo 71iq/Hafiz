@@ -122,7 +122,14 @@ function ZaytArt({ zayt, dir }: { zayt: HomeZayt; dir: "ltr" | "rtl" }) {
         />
       ) : null}
       <View style={{ position: "absolute", top: 0, [zaytSide]: 0 }}>
-        <ZaytAnimation tier="S" height={zayt.height} animation={zayt.art} presentationId={null} />
+        <ZaytAnimation
+          tier="S"
+          height={zayt.height}
+          animation={zayt.art}
+          lifetimeTier={zayt.growth}
+          firstWeekDay={zayt.practiceDays < 2 ? zayt.practiceDays : undefined}
+          presentationId={null}
+        />
       </View>
     </View>
   );

@@ -61,7 +61,7 @@ export const WIDGET_SCENES = [
 ] as const;
 /**
  * Zayt's still. The _halo poses carry their own light for the night scenes.
- * The three deadline faces are independent of the reminder's tone and escalation level.
+ * The three pairs of deadline faces are independent of the reminder's tone and escalation level.
  */
 export const WIDGET_POSES = [
   "rest",
@@ -85,6 +85,17 @@ export const WIDGET_POSES = [
   "worried",
   "anxious",
   "panicked",
+  "bashful",
+  "balance",
+  "proud",
+  "cherish",
+  "beaming",
+  "wistful",
+  "startled",
+  "flustered",
+  "hopeful",
+  "curious",
+  "sleepy",
 ] as const;
 /**
  * Engagement 4.3 levels, from the real deadline and the evening kind: calm, steady, eager, last and

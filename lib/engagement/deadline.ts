@@ -12,9 +12,9 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 const expressionWindows = [
-  [HOUR, "panicked"],
-  [2 * HOUR, "anxious"],
-  [4 * HOUR, "worried"],
+  [HOUR, "panicked", "flustered"],
+  [2 * HOUR, "anxious", "startled"],
+  [4 * HOUR, "worried", "wistful"],
 ] as const;
 
 /** Both Home and the widget must wake at each expression change, even on a quiet evening. */
@@ -41,7 +41,10 @@ export function deadlineExpression(
   const cutoff = kind === "make_up_open" ? times.cutoffToday : times.sleepDayAt;
   const left = cutoff.getTime() - at.getTime();
   if (left <= 0) return null;
-  return expressionWindows.find(([window]) => left <= window)?.[1] ?? null;
+  // Each opportunity has one cast of expressions. A make-up morning changes
+  // the acting without changing yesterday's stake or adding a fourth alarm.
+  const alternate = (snapshot.streak.length % 2 === 1) !== (kind === "make_up_open");
+  return expressionWindows.find(([window]) => left <= window)?.[alternate ? 2 : 1] ?? null;
 }
 
 /** Phases while today is the target, and while yesterday's make-up is. */

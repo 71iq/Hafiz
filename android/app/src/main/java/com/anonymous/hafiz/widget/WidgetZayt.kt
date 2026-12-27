@@ -33,11 +33,19 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   BOUNCE_UP_STILL(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up_still),
   WORRIED(R.drawable.hafiz_zayt_worried, R.id.zayt_layer_worried),
   ANXIOUS(R.drawable.hafiz_zayt_anxious, R.id.zayt_layer_anxious),
-  PANICKED(R.drawable.hafiz_zayt_panicked, R.id.zayt_layer_panicked);
+  PANICKED(R.drawable.hafiz_zayt_panicked, R.id.zayt_layer_panicked),
+  BASHFUL(R.drawable.hafiz_zayt_bashful, R.id.zayt_layer_bashful),
+  BALANCE(R.drawable.hafiz_zayt_balance, R.id.zayt_layer_balance),
+  PROUD(R.drawable.hafiz_zayt_proud, R.id.zayt_layer_proud),
+  CHERISH(R.drawable.hafiz_zayt_cherish, R.id.zayt_layer_cherish),
+  BEAMING(R.drawable.hafiz_zayt_beaming, R.id.zayt_layer_beaming),
+  WISTFUL(R.drawable.hafiz_zayt_wistful, R.id.zayt_layer_wistful),
+  STARTLED(R.drawable.hafiz_zayt_startled, R.id.zayt_layer_startled),
+  FLUSTERED(R.drawable.hafiz_zayt_flustered, R.id.zayt_layer_flustered);
 
   val celebration: WidgetZayt?
     get() = when (this) {
-      DONE -> HOP
+      DONE, PROUD, CHERISH, BEAMING -> HOP
       MILESTONE -> TURN
       else -> null
     }
@@ -65,7 +73,7 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
     fun forEntry(entry: WidgetEntry): WidgetZayt = when (entry.state) {
       "welcome", "fresh_start" -> WELCOME
       // Filling the month ring keeps the done state and changes only the pose.
-      "done" -> if (entry.pose == "milestone") MILESTONE else DONE
+      "done" -> completion(entry.pose)
       "earn_back_done", "safe" -> DONE
       "milestone" -> MILESTONE
       "rest" -> REST
@@ -73,13 +81,30 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
       else -> openDay(entry)
     }
 
+    private fun completion(pose: String?): WidgetZayt = when (pose) {
+      "milestone" -> MILESTONE
+      "proud" -> PROUD
+      "cherish" -> CHERISH
+      "beaming" -> BEAMING
+      else -> DONE
+    }
+
     private fun openDay(entry: WidgetEntry): WidgetZayt {
       val pose = entry.pose?.removeSuffix("_halo")
       when (pose) {
+        "bashful" -> return BASHFUL
+        "balance" -> return BALANCE
+        "hopeful" -> return IDLE
+        "curious" -> return IDLE_WAVE
+        "sleepy" -> return REST
+        "wistful" -> return WISTFUL
+        "startled" -> return STARTLED
+        "flustered" -> return FLUSTERED
         "worried" -> return WORRIED
         "anxious" -> return ANXIOUS
         "panicked" -> return PANICKED
       }
+      if (entry.state == "begin" && pose == "wave") return WELCOME
       return when (entry.level) {
         "last" -> when (pose) {
           "ready" -> READY

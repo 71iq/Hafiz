@@ -17,6 +17,13 @@ export const POSTURES = {
   panicked: 13,
   hopeful: 14,
   curious: 15,
+  bashful: 16,
+  balance: 17,
+  proud: 18,
+  cherish: 19,
+  wistful: 20,
+  startled: 21,
+  flustered: 22,
 } as const;
 export type ZaytPose = keyof typeof POSTURES;
 
@@ -56,12 +63,25 @@ function level(value: number | undefined, fallback: number, max: number) {
     : fallback;
 }
 
+/** The hold and the reduced-motion poster must tell the same part of the story. */
+export function firstWeekPose(animation: ZaytMoment, day?: number): ZaytPose | null {
+  if (animation === "A20" && day === 2) return "balance";
+  if (animation === "A07" && day === 7) return "cherish";
+  return null;
+}
+
 /** Engagement owns selection and lifetime progress. Only the chosen moment is presented here. */
 export function zaytMoment(animation: ZaytMoment, firstWeekDay?: number, lifetimeTier?: number) {
-  const { ms, pose } = MOMENTS[animation];
+  const { ms } = MOMENTS[animation];
+  const pose = firstWeekPose(animation, firstWeekDay) ?? MOMENTS[animation].pose;
   const tier = level(lifetimeTier, 0, Number.MAX_SAFE_INTEGER);
   const trick = animation === "A07" || animation === "A15" ? TRICKS[Math.min(tier, TRICKS.length) - 1] : undefined;
-  const clip = animation === "A20" ? `A20_${level(firstWeekDay, 1, 6)}` : animation;
+  const clip =
+    animation === "A07" && firstWeekDay === 7
+      ? "A07week"
+      : animation === "A20"
+        ? `A20_${level(firstWeekDay, 1, 6)}`
+        : animation;
   const trigger = trick ? `${clip}_${trick}` : clip;
   const growthClip = trick ? `G0${Math.min(tier, TRICKS.length)}` : null;
   // Walk the continuous warm-light palette by a golden-ratio step for every tier after eight.

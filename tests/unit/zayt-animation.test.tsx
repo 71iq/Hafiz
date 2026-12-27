@@ -170,6 +170,14 @@ describe("session-end Zayt priority (5.4) & render catalog (INT-02)", () => {
       }
     }
 
+    const veteran = { tier: "S", animation: "warm", lifetimeTier: 3 } as const;
+    expect(zaytPlayback(veteran, "light", "hello", 1).source).toBe(files[performances.S.G03.light]);
+    expect(zaytPlayback({ ...veteran, lifetimeTier: 0 }, "light", "hello", 1).source).toBe(files[performances.S.A17b.light]);
+    expect(zaytPlayback({ tier: "S", animation: "balance", firstWeekDay: 1 }, "light", "hello", 1).source).toBe(files[performances.S.A04.light]);
+    expect(zaytPlayback({ tier: "S", animation: "A20", firstWeekDay: 2 }, "light", "idle").pose).toBe("balance");
+    expect(zaytPlayback({ tier: "S", animation: "A07", firstWeekDay: 7 }, "dark", "event").source).toBe(files[performances.S.A07week.dark]);
+    expect(zaytPoster("S", "A20", "dark", 2)).toBe(STILLS.S.balance.shared);
+    expect(zaytPoster("S", "A07", "light", 7)).toBe(STILLS.S.cherish.shared);
     const homeArt = (["done", "welcome", "wave", "warm", "eager", "sit", "milestone"] as const).map(
       (pose) => homeZaytArt(pose, "DAY-OPEN", "day", 12),
     );
