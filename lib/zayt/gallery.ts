@@ -1,6 +1,13 @@
 // Studio WebPs are for the offline review gallery. Only the stills and Rive files ship in Hafiz.
 import { CLIPS, FIRST_WEEK } from "./assets";
-import { assetFor, zaytRestPose, type ZaytTheme } from "./animations";
+import { assetFor, type ZaytTheme } from "./animations";
+
+// The v5 movies start and end on their own original A01, independent of the app rig.
+const galleryRest = {
+  S: require("../../zayt/animations/S/A01_rest_pose.webp") as number,
+  M: require("../../zayt/animations/M/A01_rest_pose.webp") as number,
+  L: require("../../zayt/animations/L/A01_rest_pose.webp") as number,
+};
 
 type ZaytWeekLevel = keyof typeof FIRST_WEEK;
 type ZaytClip = Readonly<{ animated: number; poster: number; start: number }>;
@@ -19,5 +26,5 @@ export function zaytClip(request: ZaytClipRequest, theme: ZaytTheme | boolean): 
         ? CLIPS.M[request.animation]
         : CLIPS.L[request.animation];
   const motion = request.tier === "S" && request.animation === "A20" ? FIRST_WEEK[request.level ?? 1] : clip.motion;
-  return { animated: assetFor(motion, theme), poster: assetFor(clip.poster, theme), start: zaytRestPose(request.tier) };
+  return { animated: assetFor(motion, theme), poster: assetFor(clip.poster, theme), start: galleryRest[request.tier] };
 }

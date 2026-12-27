@@ -186,7 +186,7 @@ describe("session-end Zayt priority (5.4) & render catalog (INT-02)", () => {
     for (const theme of ["light", "beige", "dark", "amoled"] as const) {
       const clip = zaytClip({ tier: "S", animation: "A20", level: 6 }, theme);
       expect(clip.animated).toBe(FIRST_WEEK[6][theme]);
-      expect(clip.start).toBe(STILLS.S.rest.shared);
+      expect(clip.start).toEqual(require("../../zayt/animations/S/A01_rest_pose.webp"));
     }
   });
 });

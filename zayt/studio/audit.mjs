@@ -9,14 +9,14 @@ const rows = [],
   restFrames = new Map();
 const rgba = (buffer, w, h) => sharp(buffer, { raw: { width: w, height: h, channels: 4 } });
 for (const tier of Object.keys(manifest.tiers)) {
-  restFrames.set(tier, (await decode(path.join(appAssets, tier, "A01_rest_pose.webp"))).frames[0]);
+  restFrames.set(tier, (await decode(path.join(out, tier, "A01_rest_pose.webp"))).frames[0]);
 }
 for (const job of jobs) {
-  const file = path.join(appAssets, job.media);
+  const file = path.join(out, job.media);
   const d = await decode(file),
     dir = frameDir(job);
   const check = (value, what) => assert.ok(value, job.key + " " + what);
-  check(fs.readFileSync(path.join(out, job.media)).equals(d.bytes), "studio and runtime differ");
+  if (job.seconds) check(fs.readFileSync(path.join(appAssets, job.media)).equals(d.bytes), "gallery copies differ");
   check(d.alpha && d.width === job.size[0] && d.height === job.size[1], "dimensions/alpha");
   check(
     d.frames[0].equals(restFrames.get(job.tier)) && d.frames.at(-1).equals(restFrames.get(job.tier)),
