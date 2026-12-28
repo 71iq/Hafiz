@@ -64,6 +64,7 @@ export function rest() {
       eyeArc: 0,
       wink: 0,
       eyeOpen: 1,
+      eyeScale: 1,
       gaze: 0,
       eyeY: 0,
       browHeight: 0,
@@ -313,6 +314,7 @@ export const stillNames = [
 ];
 export function stillPose(name) {
   const p = rest();
+  if (["wistful", "anxious", "startled", "panicked", "flustered"].includes(name)) p.face.eyeScale = 1.05;
   switch (name) {
     case "rest":
       break;

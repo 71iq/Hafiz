@@ -260,7 +260,6 @@ export function oilMaterial(body, reflection) {
             glint*=1.-arc;
           }
           // Keep the original iris, catchlights and eye spacing at every intensity.
-          // A reaction can change the lids or waterline without scaling up the eyes.
           if(sclera>0.){
             float wide=sclera*(1.-arc)*smoothstep(.18,.72,eyeOpen);
             c=mix(c,vec3(1.,.967,.861),eyeMask*wide);
@@ -275,9 +274,11 @@ export function oilMaterial(body, reflection) {
           }
           if(squeeze>0.){
             // A pinched eyelid forms a pair of creases meeting at the nose.
-            vec2 tangent=vec2(.272,.122); float t=clamp(dot(vec2(eye.x+.111,abs(eye.y)),tangent)/dot(tangent,tangent),0.,1.);
-            float crease=length(vec2(eye.x+.111,abs(eye.y))-t*tangent);
-            eyeMask=mix(eyeMask,ink(crease-.044),squeeze);
+            vec2 fold=vec2(eye.x,abs(eye.y))/eyeScale+vec2(.111,0.);
+            vec2 tangent=vec2(.272,.122);
+            float t=clamp(dot(fold,tangent)/dot(tangent,tangent),0.,1.);
+            float crease=length(fold-t*tangent);
+            eyeMask=mix(eyeMask,ink((crease-.044)*eyeScale),squeeze);
             iris=mix(iris,vec3(.18,.055,.045),squeeze);
             glint*=1.-squeeze;
           }

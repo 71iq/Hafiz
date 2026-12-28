@@ -459,7 +459,7 @@ export function buildRig(scene) {
       joy: 0,
       ...pose.face,
       eyeArc: pose.face.eyeArc ?? pose.face.joy ?? 0,
-      eyeScale: style.eyes ?? 1,
+      eyeScale: (style.eyes ?? 1) * pose.face.eyeScale,
       glow: pose.glow,
       fillHeight: pose.fillHeight,
       sweep: pose.sweep,
