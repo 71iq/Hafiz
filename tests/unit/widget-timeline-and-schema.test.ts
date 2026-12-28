@@ -33,7 +33,7 @@ import {
 } from "../jest/widget-input";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
-const VALID_FIXTURE = path.join(FIXTURES, "timeline-v5-valid.json");
+const VALID_FIXTURE = path.join(FIXTURES, "timeline-v6-valid.json");
 const MINUTE = 60_000;
 
 const fixtures = loadFixtures();
@@ -85,7 +85,7 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
     expect(accepts(valid())).toBe(true);
     expect(JSON.parse(serializeWidgetTimeline(valid()))).toEqual(valid());
 
-    expect(timeline).toMatchObject({ version: 5, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
+    expect(timeline).toMatchObject({ version: 6, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
     const today = entriesOn(timeline, D).map((e) => [e.state, e.level]);
     expect(today[0]).toEqual(["open_day", "calm"]);
     expect(today).toContainEqual(["open_day", "steady"]);
@@ -98,7 +98,8 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
     ["version 2", (t) => Object.assign(t, { version: 2 })],
     ["version 3", (t) => Object.assign(t, { version: 3 })],
     ["version 4", (t) => Object.assign(t, { version: 4 })],
-    ["version 6", (t) => Object.assign(t, { version: 6 })],
+    ["version 5 may show a deadline face to a child", (t) => Object.assign(t, { version: 5 })],
+    ["version 7", (t) => Object.assign(t, { version: 7 })],
     ["a month ring past 100", (t) => Object.assign(t.entries[0], { month: { label: "This month: 1 of 2", short: "1 of 2", percent: 101 } })],
     ["a month ring with an unknown key", (t) => Object.assign(t.entries[0], { month: { label: "This month: 1 of 2", short: "1 of 2", percent: 50, extra: 1 } })],
     ["an unknown top-level key", (t) => Object.assign(t, { extra: true })],
@@ -188,17 +189,20 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
 });
 
 describe("engagement 4.3 levels, change points, budget, picks, and basics", () => {
-  it.each(["self", "child"] as const)("restores all three deadline faces for %s without changing reminder text or taps", (profile) => {
+  it.each(["self", "child"] as const)("respects the deadline expression policy for %s without changing reminder text or taps", (profile) => {
     const sleep = profile === "child" ? 20 : 23;
     const history = [...days("done", "2026-11-10", "2026-11-19"), ...days("grace", "2026-11-20", "2026-11-21")];
     const options = { profile, zaytTalks: false, sleepMinutes: sleep * 60, days: [...history, ...days("done", "2026-11-22", "2026-11-22")], now: at(D, 6) };
-    const faces = ["worried", "anxious", "panicked"];
+    const alternate = ["wistful", "startled", "flustered"];
+    const faces = ["worried", "anxious", "panicked", ...alternate];
     for (const makeUp of [false, true]) {
       const input = makeUp ? { ...options, days: history } : options;
       const end = makeUp ? at(D, 12, 30) : at(D, sleep);
       const moments = [4, 2, 1].map((h) => new Date(end.getTime() - h * 60 * MINUTE));
       const timeline = build(input);
-      expect(moments.map((t) => entryAt(timeline, t).pose)).toEqual(faces);
+      const poses = moments.map((t) => entryAt(timeline, t).pose);
+      if (profile === "self") expect(poses).toEqual(alternate);
+      else for (const pose of poses) expect(faces).not.toContain(pose);
       const withoutArt = build({ ...input, showZayt: false });
       for (const t of moments) {
         const { line, tap, flame, level, contentDescription } = entryAt(withoutArt, t);
@@ -217,6 +221,39 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     }
   });
 
+  it.each(["en", "ar"] as const)("separates grace, an at-risk streak and yesterday in %s", (language) => {
+    const history = [...days("done", "2026-11-10", "2026-11-19"), ...days("grace", "2026-11-20", "2026-11-21")];
+    const now = at(D, 22, 30);
+    const run = [...history, ...days("done", "2026-11-22", "2026-11-22")];
+    const grace = build({ language, now, days: days("done", "2026-09-01", "2026-11-22") }).entries[0];
+    const risk = build({ language, now, days: run }).entries[0];
+    const yesterday = build({ language, now: at(D, 11, 45), days: history }).entries[0];
+    expect(grace.line).toMatch(/grace|السماح/i);
+    expect(risk.line).toMatch(/streak|سلسل/i);
+    expect(yesterday.line).toMatch(/yesterday|الأمس/i);
+    for (const entry of [grace, risk, yesterday]) expect(entry.contentDescription).toContain(entry.line);
+    expect(yesterday.line).toMatch(/12:30|١٢:٣٠/);
+    const hidden = build({ language, now, days: run, showNumbers: false }).entries[0];
+    expect(hidden.contentDescription).not.toMatch(/[0-9٠-٩]/);
+  });
+
+  it("lets a new learner meet five different moods before any streak and balances a drop on return", () => {
+    const fresh = build({ now: at(D, 1), plan: pagePlan() });
+    const samples = [4, 8, 13, 19, 23].map(hour => entryAt(fresh, at(D, hour)));
+    expect(samples.map(e => e.pose)).toEqual(["bashful", "wave", "curious", "hopeful", "sleepy"]);
+    expect(samples.every(e => e.count === null && e.tap === "wird")).toBe(true);
+    const back = build({ now: at(D, 9), days: days("done", "2026-11-22", "2026-11-22") });
+    expect(back.entries[0].pose).toBe("balance");
+  });
+
+  it("switches the ordinary practice pose at local noon without changing the action", () => {
+    const t = build({ now: at(D, 8), days: days("done", "2026-11-11", "2026-11-22") });
+    const morning = entryAt(t, at(D, 11, 59));
+    expect(morning).toMatchObject({ state: "open_day", level: "calm", pose: "rest" });
+    expect(entryAt(t, at(D, 12))).toMatchObject({ level: "calm", pose: "wave", tap: morning.tap });
+    expect(entryAt(t, at(D, 18)).level).toBe("steady");
+  });
+
   it("advances the first-day and earn-back poses with their level", () => {
     for (const options of [{ plan: pagePlan() }, { days: days("done", "2026-11-08", "2026-11-19") }]) {
       const timeline = build(options);
@@ -224,7 +261,8 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
       const steady = entryAt(timeline, at(D, 18));
       expect(["begin", "earn_back_open"]).toContain(calm.state);
       expect(steady).toMatchObject({ state: calm.state, level: "steady" });
-      expect(WIDGET_POSE_SETS.warm).toContain(steady.pose);
+      if (calm.state === "begin") expect(steady.pose).toBe("hopeful");
+      else expect(WIDGET_POSE_SETS.warm).toContain(steady.pose);
       expect(steady.pose).not.toBe(calm.pose);
     }
   });

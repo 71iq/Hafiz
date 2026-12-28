@@ -1,6 +1,7 @@
 import { act, createElement } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { ZaytRewardSound } from "@/components/habit/ZaytRewardSound";
+import { completionPose } from "@/lib/zayt/expressions";
 import { MOMENTS, POSTURES, TRICKS, zaytMoment } from "@/lib/zayt/machine";
 import { presentRewardSound } from "@/lib/zayt/reward-sound";
 import { deferred, flushMicrotasks } from "@/tests/jest/async";
@@ -24,9 +25,23 @@ jest.mock("react-native", () => ({
 }));
 
 describe("Zayt state machine", () => {
+  it("keeps each four-day group varied and never rerolls a completed day", () => {
+    for (const start of [1, 5, 13, 101, 365, 1001]) {
+      const days = [start, start + 1, start + 2, start + 3];
+      expect(days.map(completionPose).sort()).toEqual(["beaming", "cherish", "content", "proud"]);
+      expect(days.slice().reverse().map(completionPose).reverse()).toEqual(days.map(completionPose));
+      expect(completionPose(start + 3)).not.toEqual(completionPose(start + 4));
+    }
+  });
+
   it("defines every posture and moment, maps first-week days 1..6, and applies growth beats on A07/A15", () => {
-    expect(Object.keys(POSTURES)).toEqual(["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone"]);
+    expect(Object.keys(POSTURES)).toEqual(["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone",
+      "attentive", "focused", "sleepy", "content", "worried", "anxious", "panicked", "hopeful", "curious",
+      "bashful", "balance", "proud", "cherish", "wistful", "startled", "flustered",
+    ]);
     expect(Object.keys(MOMENTS)).toEqual(["A04", "A06", "A06b", "A06c", "A07", "A08", "A08s", "A10", "A11", "A15", "A17", "A20", "A21"]);
+    expect(zaytMoment("A07", 7).clip).toBe("A07week");
+    expect(zaytMoment("A07", 3).clip).toBe("A07");
     expect(zaytMoment("A11").pose).toBe("sit");
     expect(zaytMoment("A15").ms).toBeGreaterThan(zaytMoment("A07").ms);
     expect(zaytMoment("A07").ms).toBeGreaterThan(zaytMoment("A06").ms);

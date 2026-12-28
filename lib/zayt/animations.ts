@@ -1,12 +1,11 @@
 import type { PlatformOSType } from "react-native";
 import type { ThemePalette } from "@/lib/settings/context";
-import { CLIPS, FIRST_WEEK, GROWTH, STILLS } from "./assets";
-import { MOMENTS, type ZaytMoment, type ZaytPose } from "./machine";
+import { GROWTH, POSTERS, STILLS } from "./stills";
+import { firstWeekPose, MOMENTS, type ZaytMoment, type ZaytPose } from "./machine";
 
-export type ZaytTier = keyof typeof CLIPS;
+export type ZaytTier = keyof typeof STILLS;
 /** The moments the in-app Rive surface plays (lib/zayt/machine.ts). */
 export type ZaytSmallAnimation = ZaytMoment;
-type ZaytWeekLevel = keyof typeof FIRST_WEEK;
 export type ZaytGrowthTier = keyof typeof GROWTH;
 export type ZaytTheme = ThemePalette | "light";
 type Lighting = "light" | "beige" | "dark" | "amoled";
@@ -23,29 +22,10 @@ export type ZaytRequest = Readonly<{
   lifetimeTier?: number;
 }>;
 
-type ZaytClip = Readonly<{ animated: number; poster: number; start: number }>;
-/** A prerendered v5 clip from the render catalog (gallery and review tools). */
-type ZaytClipRequest =
-  | Readonly<{ tier: "S"; animation: keyof typeof CLIPS.S; level?: ZaytWeekLevel }>
-  | Readonly<{ tier: "M"; animation: keyof typeof CLIPS.M }>
-  | Readonly<{ tier: "L"; animation: keyof typeof CLIPS.L }>;
-
-function assetFor(asset: Asset, theme: ZaytTheme | boolean): number {
+export function assetFor(asset: Asset, theme: ZaytTheme | boolean): number {
   if ("shared" in asset) return asset.shared;
   if (typeof theme === "boolean") return theme ? asset.dark : asset.light;
   return asset[theme === "white" ? "light" : theme];
-}
-
-/** Every clip starts and finishes on A01. The still conveys the event under reduced motion. */
-export function zaytClip(request: ZaytClipRequest, theme: ZaytTheme | boolean): ZaytClip {
-  const clip =
-    request.tier === "S"
-      ? CLIPS.S[request.animation]
-      : request.tier === "M"
-        ? CLIPS.M[request.animation]
-        : CLIPS.L[request.animation];
-  const motion = request.tier === "S" && request.animation === "A20" ? FIRST_WEEK[request.level ?? 1] : clip.motion;
-  return { animated: assetFor(motion, theme), poster: assetFor(clip.poster, theme), start: zaytRestPose(request.tier) };
 }
 
 export function zaytRestPose(tier: ZaytTier): number {
@@ -56,31 +36,38 @@ export function isZaytPose(name: ZaytRequest["animation"]): name is ZaytPose {
   return !(name in MOMENTS);
 }
 
-/** The medium renders hold fewer poses; each missing one takes the nearest medium still. */
-export const MEDIUM_POSE: Readonly<Record<ZaytPose, keyof typeof STILLS.M>> = {
-  rest: "rest",
-  warm: "warm",
-  wave: "wave",
-  eager: "warm",
-  sit: "rest",
-  shimmer: "shimmer",
-  milestone: "glow",
-};
-
-/** The v5 still for a Rive posture at a tier, in the theme's light. */
+/** Keep the pose recognizable when motion is disabled or a clip has already played. */
 export function zaytPoseStill(tier: "S" | "M", pose: ZaytPose, theme: ZaytTheme | boolean): number {
-  return tier === "M" ? assetFor(STILLS.M[MEDIUM_POSE[pose]], theme) : assetFor(STILLS.S[pose], theme);
+  // Home-only expressions share their small render in a larger preview.
+  const available: Partial<Record<ZaytPose, Asset>> = STILLS[tier];
+  return assetFor(available[pose] ?? STILLS.S[pose], theme);
 }
 
+const firstWeekPosters: Partial<Record<number, number>> = {
+  1: require("../../assets/zayt/S/first_week_1.webp") as number,
+  4: require("../../assets/zayt/S/first_week_4.webp") as number,
+  5: require("../../assets/zayt/S/first_week_5.webp") as number,
+  6: require("../../assets/zayt/S/first_week_6.webp") as number,
+};
+
 /**
- * The poster for a request: a pose's still, or a moment's v5 poster, which conveys the event where
+ * The poster for a request: a pose's still, or a moment's poster, which conveys the event where
  * the surface cannot play it (reduced motion, iOS, a missing player, a moment already shown).
  */
-export function zaytPoster(tier: "S" | "M", animation: ZaytRequest["animation"], theme: ZaytTheme | boolean): number {
+export function zaytPoster(
+  tier: "S" | "M",
+  animation: ZaytRequest["animation"],
+  theme: ZaytTheme | boolean,
+  firstWeekDay?: number,
+): number {
   if (isZaytPose(animation)) return zaytPoseStill(tier, animation, theme);
-  const clips: Readonly<Record<string, { poster: Asset }>> = CLIPS[tier];
-  const clip = clips[animation];
-  return clip ? assetFor(clip.poster, theme) : zaytPoseStill(tier, MOMENTS[animation].pose, theme);
+  const gesture = animation === "A20" && firstWeekDay ? firstWeekPosters[firstWeekDay] : undefined;
+  if (gesture !== undefined) return gesture;
+  const first = firstWeekPose(animation, firstWeekDay);
+  if (first) return zaytPoseStill(tier, first, theme);
+  const posters: Partial<Record<ZaytMoment, Asset>> = POSTERS[tier];
+  const poster = posters[animation];
+  return poster ? assetFor(poster, theme) : zaytPoseStill(tier, MOMENTS[animation].pose, theme);
 }
 
 export function zaytGrowth(tier: ZaytGrowthTier, theme: ZaytTheme) {

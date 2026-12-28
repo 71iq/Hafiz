@@ -1,6 +1,6 @@
 import { files, performances } from "./performances";
-import { isZaytPose, MEDIUM_POSE, type ZaytRequest, type ZaytTheme } from "./animations";
-import { MOMENTS, zaytMoment, type ZaytPose } from "./machine";
+import { isZaytPose, type ZaytRequest, type ZaytTheme } from "./animations";
+import { zaytMoment, type ZaytPose } from "./machine";
 
 export type Phase = "event" | "growth" | "arrive" | "idle" | "leave" | "hello";
 
@@ -15,19 +15,29 @@ function sparkleColor(value: number): number {
   return (255 << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0);
 }
 
-export function zaytPlayback(request: ZaytRequest, theme: ZaytTheme, phase: Phase) {
+const greetings = ["A17", "A17b", "A17c"] as const;
+export const greetingLimit = greetings.length;
+
+export function zaytPlayback(request: ZaytRequest, theme: ZaytTheme, phase: Phase, greeting = 0) {
   const { animation, tier } = request;
   const action = isZaytPose(animation) ? null : zaytMoment(animation, request.firstWeekDay, request.lifetimeTier);
-  const pose: ZaytPose = isZaytPose(animation) ? animation : MOMENTS[animation].pose;
+  const pose: ZaytPose = isZaytPose(animation) ? animation : action!.pose;
 
-  const posture = tier === "M" ? MEDIUM_POSE[pose] : pose;
-  let name: string = posture;
-  if (phase === "event") name = action?.clip ?? posture;
-  if (phase === "growth") name = action?.growthClip ?? posture;
-  if (phase === "hello") name = "A17";
+  let name: string = pose;
+  if (phase === "event") name = action?.clip ?? pose;
+  if (phase === "growth") name = action?.growthClip ?? pose;
+  if (phase === "hello") {
+    name = greetings[greeting] ?? greetings[0];
+    // A beginner sees the wave before the bead catch makes its debut.
+    if (greeting === 1 && request.firstWeekDay !== undefined && request.firstWeekDay < 2) name = "A04";
+    // On Home a second hello lets the learner ask for the trick already earned.
+    if (!action && greeting === 1 && request.lifetimeTier) {
+      name = zaytMoment("A07", undefined, request.lifetimeTier).growthClip ?? name;
+    }
+  }
   const perf = performances[tier][name] ?? performances.S[name] ?? performances.M[name];
   const bridge = phase === "leave" || phase === "arrive";
-  const timeline = bridge ? phase : performances[tier][name] ? "Zayt" : tier;
+  const timeline = bridge ? phase : phase === "idle" || performances[tier][name] ? "Zayt" : tier;
   return {
     rasterHeight: tier === "M" || !performances.S[name] ? 480 : 280,
     source: files[perf[theme === "white" ? "light" : theme]],

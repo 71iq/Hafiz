@@ -25,6 +25,8 @@ import { describe, engagementPrefsOf, type DescribeInput, type EngagementView } 
 import { describeStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import { withLearnedTiming } from "@/lib/engagement/timing";
 import { readLearnedTiming } from "@/lib/engagement/timing-load";
+import { expressionBoundaries } from "@/lib/engagement/deadline";
+import { WIDGET_DEVICE_KEYS } from "@/lib/widget/settings";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { StudyStep } from "@/lib/study/resolve";
 import {
@@ -93,6 +95,8 @@ const finishSchema = z.object({
 export type HomeCardContext = Readonly<{
   clockInput: EngagementClockInput;
   prefs: ReminderPrefs;
+  /** A hidden deadline on this device also suppresses the matching Home expression. */
+  showDeadline?: boolean;
   /** Today's stored evening kind. */
   storedEvening: EveningKind | null;
   /** The 7 evenings before today, oldest first. */
@@ -132,6 +136,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
     readReminderPrefs(db),
     readUserSettings(db, [
       PRAYER_LOCATION_KEY,
+      WIDGET_DEVICE_KEYS.hideDeadline,
       HOME_NOTES_SEEN_KEY,
       FINISH_STRONG_KEY,
       LOCAL_KEYS.remindLater,
@@ -195,6 +200,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
       learned,
     ),
     prefs,
+    showDeadline: settingsMap.get(WIDGET_DEVICE_KEYS.hideDeadline) !== "true",
     storedEvening: kinds.get(today) ?? null,
     pastEvenings: Array.from({ length: 7 }, (_, index) => kinds.get(addDays(today, index - 7)) ?? null),
     recentSpeech: picks.flatMap((pick) =>
@@ -304,11 +310,10 @@ export function homeNextChange(
     times.sleepDayAt.getTime() - 5 * hour,
     input.eagerStartsAt.getTime(),
     (times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * hour)).getTime(),
-    times.sleepDayAt.getTime() - hour,
+    ...expressionBoundaries(times),
     times.sleepDayAt.getTime(),
     times.cutoffToday.getTime() - 3 * hour,
     times.cutoffToday.getTime() - 90 * 60_000,
-    times.cutoffToday.getTime() - hour,
     times.cutoffToday.getTime(),
     times.wokeAt.getTime(),
     times.endsAt.getTime(),
@@ -508,6 +513,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     language,
     address: context.address,
     showZayt: input.showZayt,
+    showDeadline: context.showDeadline,
     zaytTalks: settings.zaytTalks,
     hafiz: settings.hafiz,
     minimumProgress: context.tally ? minimumProgress(context.tally, settings.minimum) : 1,

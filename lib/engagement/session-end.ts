@@ -630,7 +630,8 @@ export function sessionEndModel(result: SessionResult, context: SessionEndContex
         clip,
         animation: clip,
         // A full week plays A20 at its last level, the one with the sparkle (5.3).
-        firstWeekDay: clip === "A20" ? (moment === "week" ? 6 : facts.firstWeekDay) : null,
+        firstWeekDay: clip === "A20" ? (moment === "week" ? 6 : facts.firstWeekDay)
+          : clip === "A07" && facts.firstWeekDay === 7 ? 7 : null,
         lifetimeTier: lifetimeTier(facts.lifetime),
         card: "result",
         sound,

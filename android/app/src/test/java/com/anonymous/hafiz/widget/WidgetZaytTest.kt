@@ -24,8 +24,27 @@ class WidgetZaytTest {
     }
   }
 
-  @Test fun allProfilesUseTheSameDeadlineFacesEvenWithCalmReminderWording() {
-    for ((pose, expected) in mapOf("worried" to WidgetZayt.WORRIED, "anxious" to WidgetZayt.ANXIOUS, "panicked" to WidgetZayt.PANICKED)) {
+  @Test fun completionReactionKeepsTheOneShotWithoutChangingTheReviewLeftPose() {
+    for (pose in listOf("proud", "beaming", "cherish")) {
+      val reaction = art("done", "none", pose)
+      assertEquals(pose.uppercase(), reaction.name)
+      assertEquals("HOP_" + reaction.name, reaction.celebration?.name)
+      assertEquals(reaction.still, reaction.celebration?.still)
+      assertEquals(WidgetZayt.DONE, art("safe", "none", pose))
+    }
+  }
+
+  @Test fun firstSittingsAndTheNextInvitationHaveDistinctDrawings() {
+    for ((pose, expected) in mapOf(
+      "bashful" to WidgetZayt.BASHFUL, "wave" to WidgetZayt.WELCOME, "curious" to WidgetZayt.IDLE_WAVE,
+      "hopeful" to WidgetZayt.IDLE, "sleepy" to WidgetZayt.REST,
+    )) assertEquals(expected, art("begin", "calm", pose))
+    assertEquals(WidgetZayt.BALANCE, art("open_day", "calm", "balance"))
+  }
+
+  @Test fun deadlineFacesRespectThePoseInThePublishedTimeline() {
+    for ((pose, expected) in mapOf("worried" to WidgetZayt.WORRIED, "anxious" to WidgetZayt.ANXIOUS, "panicked" to WidgetZayt.PANICKED,
+      "wistful" to WidgetZayt.WISTFUL, "startled" to WidgetZayt.STARTLED, "flustered" to WidgetZayt.FLUSTERED)) {
       assertEquals(expected, art("open_day", "steady", pose))
       assertEquals(expected, art("make_up", "calm", pose))
       assertEquals(expected, art("open_evening", "last", pose))

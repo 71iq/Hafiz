@@ -219,7 +219,7 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
     expect(problems).toEqual([]);
     const stake = entryFor("open_evening");
     expect(stake.level).toBe("eager");
-    expect(["Keep grace: 1\u00a0page", "Tonight or 2\u00a0pages tomorrow"]).toContain(stake.line);
+    expect(["Save grace · 1\u00a0page", "Keep a grace day · 1\u00a0page"]).toContain(stake.line);
   });
 
   it("handles Show streak off, milestones, month ring/goal, prayer next sitting, partial progress, memorize step, and full/eve lines", () => {
@@ -312,6 +312,31 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
       plan: { method: "standard", unit: "page", newPerDay: 0.5, studyDays: [0, 1, 2, 3, 4, 5, 6] },
       hasMemorized: false,
     } as const;
+    // The longest steps must still fit alongside the right stake in the last hour.
+    const atRisk = [
+      ...done("2026-11-10", "2026-11-19"),
+      ...days("grace", "2026-11-20", "2026-11-21"),
+      ...done("2026-11-22", "2026-11-22"),
+    ];
+    for (const history of [SCENARIOS.open_evening.days, atRisk]) {
+      const late = { days: history, now: at(D, 22, 30) };
+      const remainder = entryFor("open_evening", {
+        ...late,
+        plan: { ...pagePlan(), tally: { pageUnits: 6, countedMs: 0, memorizeStep: false } },
+      });
+      const stake = history === atRisk ? /streak/i : /grace/i;
+      expect(remainder.line).toMatch(stake);
+      expect(remainder.line).toMatch(/less than a page/);
+      const lines = entryFor("open_evening", {
+        ...late,
+        stepSource: {
+          ...stepSource,
+          todayStep: { ...stepSource.todayStep, step: { unit: "newLines", lines: 15 } },
+        },
+      });
+      expect(lines.line).toMatch(stake);
+      expect(lines.line).toContain("15\u00a0new lines");
+    }
     for (const language of ["en", "ar"] as const) {
       const opts: WidgetOptions = { days: [], plan: pagePlan(D, 0), showZayt: false, language, stepSource };
       const tl = buildWidgetTimeline(widgetInput(opts));
@@ -784,7 +809,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(rendererKt).toContain("val prop = if (zayt != null && bucket.propRoom && sky != null) sky.ink { WidgetArt.prop(entry.tier");
   });
 
-  it("verifies Zayt layout geometry, player vector clips/loops, retired-art absence, and Later/al-Kahf/month wiring", () => {
+  it("verifies Zayt layout geometry, 3D stills, clips and loops, retired-art absence, and Later/al-Kahf/month wiring", () => {
     const rendererKt = readKt("WidgetRenderer.kt");
     const body = (f: string) => readRes(`layout/${f}.xml`).replace(/^<\?xml[^>]*>\n<!--[\s\S]*?-->/, "");
     const regular = body("hafiz_widget_wide");
@@ -828,19 +853,51 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     const layers = [...player.matchAll(/android:(?:src|indeterminateDrawable)="@drawable\/(\w+)"/g)];
     expect(stills.length).toBeGreaterThan(0);
     expect(layers).toHaveLength(stills.length);
-    for (const [idx, [, layer]] of layers.entries()) {
-      const xml = readRes(`drawable/${layer}.xml`);
-      const first = /android:drawable="@drawable\/(\w+)"/.exec(xml)?.[1] ?? layer;
-      expect([layer, first]).toEqual([layer, stills[idx]]);
-      if (first.startsWith("hafiz_widget_zayt_")) {
-        const frames = [...xml.matchAll(/<item android:drawable="@drawable\/(\w+)"/g)];
-        expect(frames).toHaveLength(4);
-        for (const [, frame] of frames) expect(fs.existsSync(path.join(res, "drawable-nodpi", frame + ".webp"))).toBe(true);
+    // The launcher can inflate hidden layers too. Bound the distinct compact frame
+    // pixels, independently of WebP file size. The full-size poster is selected separately.
+    const playerFrames = new Set<string>();
+    const webp = (name: string) => {
+      const data = fs.readFileSync(path.join(res, "drawable-nodpi", name + ".webp"));
+      expect(data.toString("ascii", 8, 16)).toBe("WEBPVP8X");
+      const width = data.readUIntLE(24, 3) + 1;
+      const height = data.readUIntLE(27, 3) + 1;
+      expect([name, width * 6]).toEqual([name, height * 5]);
+      return width * height;
+    };
+    for (const [idx, [attr, layer]] of layers.entries()) {
+      const still = stills[idx];
+      expect(webp(still)).toBe(500 * 600);
+      const first = still + "_hold";
+      if (attr.includes("android:src=")) {
+        expect(layer).toBe(first);
+        playerFrames.add(layer);
         continue;
       }
-      const vector = readRes(`drawable/${first}.xml`);
-      for (const [, target] of xml.matchAll(/<target android:name="(\w+)"/g)) expect(vector).toContain(`android:name="${target}"`);
-      for (const [, frame] of xml.matchAll(/<item android:drawable="@drawable\/(\w+)"/g)) expect(readRes(`drawable/${frame}.xml`)).toContain("<vector");
+      const xml = readRes(`drawable/${layer}.xml`);
+      const frames = [...xml.matchAll(/<item android:drawable="@drawable\/(\w+)" android:duration="(\d+)"/g)];
+      expect(frames[0][1]).toBe(first);
+      expect(frames.length).toBeGreaterThanOrEqual(4);
+      for (const [, frame, ms] of frames) {
+        playerFrames.add(frame);
+        expect(Number(ms)).toBeGreaterThanOrEqual(50);
+      }
+      const hop = layer === "hafiz_zayt_hop" || layer.startsWith("hafiz_zayt_hop_");
+      const once = hop || ["hafiz_zayt_wave", "hafiz_zayt_turn"].includes(layer);
+      expect(xml).toContain(`android:oneshot="${once}"`);
+      if (once) expect(frames[frames.length - 1][1]).toBe(first);
+      if (layer.startsWith("hafiz_zayt_hop_")) {
+        expect(frames.some(([, frame]) => frame.startsWith("hafiz_zayt_done_"))).toBe(false);
+        expect(frames.filter(([, frame]) => frame === first).length).toBeGreaterThan(2);
+      }
+      if (layer === "hafiz_zayt_turn" || hop) {
+        expect(frames.filter(([, frame]) => frame.endsWith("_blink"))).toHaveLength(2);
+        expect(frames.reduce((ms, frame) => ms + Number(frame[2]), 0)).toBeGreaterThanOrEqual(12000);
+      }
+    }
+    expect([...playerFrames].reduce((bytes, name) => bytes + 4 * webp(name), 0)).toBeLessThan(18 * 1024 * 1024);
+    for (const size of ["small", "medium"]) {
+      expect(readRes(`layout/hafiz_widget_preview_${size}.xml`)).toContain('android:src="@drawable/hafiz_zayt_done"');
+      expect(readRes(`drawable/hafiz_widget_preview_${size}.xml`)).toContain('android:drawable="@drawable/hafiz_zayt_done"');
     }
 
     const forEntry = /fun forEntry[\s\S]*?else -> openDay\(entry\)/.exec(zaytKt)![0];
@@ -856,7 +913,8 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
       ...WIDGET_POSE_SETS.eager,
       ...WIDGET_POSE_SETS.ready,
       ...WIDGET_POSE_SETS.welcome,
-      "worried", "anxious", "panicked",
+      "worried", "anxious", "panicked", "wistful", "startled", "flustered",
+      "bashful", "balance", "hopeful", "curious", "sleepy",
     ]);
     for (const [, pose] of openDay.matchAll(/"(\w+)"(?= ->|,)/g)) {
       if (!(WIDGET_LEVELS as readonly string[]).includes(pose)) expect([pose, openPoses.has(pose)]).toEqual([pose, true]);
@@ -865,30 +923,6 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     const lastLayers = [.../"last" -> when \(pose\) \{[\s\S]*?\n        \}/.exec(openDay)![0].matchAll(/-> ([A-Z_]+)/g)].map((m) => m[1]);
     expect(lastLayers.sort()).toEqual(["BOUNCE_UP_STILL", "EAGER_STILL", "LEAN_IN_STILL", "READY", "READY_SET"]);
     for (const name of lastLayers) expect([name, new RegExp(`<ImageView android:id="@\\+id/${layerOf.get(name)!}"`).test(player)]).toEqual([name, true]);
-
-    const layerTag = (id: string) => new RegExp(`<(\\w+) android:id="@\\+id/${id}"[^>]*>`).exec(player)![0];
-    for (const [id, loop] of [
-      ["zayt_layer_done", "hafiz_zayt_done_loop"],
-      ["zayt_layer_milestone", "hafiz_zayt_milestone_loop"],
-    ]) {
-      expect(layerTag(id)).toContain(`android:indeterminateDrawable="@drawable/${loop}"`);
-      const xml = readRes(`drawable/${loop}.xml`);
-      const animators = [...xml.matchAll(/<objectAnimator [^>]*>/g)].map((m) => m[0]);
-      expect(animators.length).toBeGreaterThan(0);
-      for (const a of animators) expect(a).toContain('android:repeatCount="infinite"');
-      expect([...xml.matchAll(/<target android:name="(\w+)"/g)].map((m) => m[1])).toEqual(expect.arrayContaining(["breath", "blink"]));
-    }
-    for (const clip of ["hafiz_zayt_hop", "hafiz_zayt_turn"]) {
-      const targets = [...readRes(`drawable/${clip}.xml`).matchAll(/<target android:name="(\w+)">([\s\S]*?)<\/target>/g)];
-      for (const [, target, targetBody] of targets) {
-        const loops = ["breath", "blink"].includes(target);
-        for (const [animator] of targetBody.matchAll(/<objectAnimator [^>]*>/g)) {
-          expect([clip, target, /repeatCount="infinite"/.test(animator)]).toEqual([clip, target, loops]);
-          expect([clip, target, /startOffset="\d+"/.test(animator)]).toEqual([clip, target, loops]);
-        }
-      }
-      expect(targets.map((m) => m[1])).toEqual(expect.arrayContaining(["breath", "blink"]));
-    }
 
     const retiredPoses = ["relieved", "lonely", "fretful", "nervous", "frantic", "impatient"];
     for (const [set, setPoses] of Object.entries(WIDGET_POSE_SETS)) {
@@ -943,7 +977,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(ktSet("TAPS")).toEqual([...WIDGET_TAPS].sort());
     expect(ktSet("LINE_TAPS")).toEqual([...WIDGET_LINE_TAPS].sort());
     expect(timelineKt).toContain(`const val MAX_TIER = ${WIDGET_MAX_TIER}`);
-    expect(timelineKt).toContain("const val VERSION = 5");
+    expect(timelineKt).toContain("const val VERSION = 6");
     expect(timelineKt).toContain('private val MONTH_KEYS = setOf("label", "short", "percent")');
     expect(timelineKt).toMatch(/"week",\s+"month", "contentDescription"/);
 

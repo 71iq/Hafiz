@@ -135,13 +135,13 @@ const RULES: readonly Rule[] = [
   })),
   {
     id: "5.3.distress-pose.widget", wp: "WP-04",
-    spec: "Only the three approved deadline faces may show, with a visible streak that would break or go on hold",
+    spec: "Only an adult with a visible streak that would break or go on hold sees the deadline faces",
     check: (c) => c.widgetToday.en.filter((e) => {
       const family = poseFamily(e.pose);
       if (family !== "deadline") return family === "distress";
       const at = new Date(Math.max(e.startsAt, c.now.getTime()));
       const { afterDeadline } = c.oracle.specStakeAt(at);
-      return !c.fixture.showStreak || (afterDeadline !== "restart" && afterDeadline !== "hold");
+      return c.fixture.profile === "child" || !c.fixture.showStreak || (afterDeadline !== "restart" && afterDeadline !== "hold");
     })
       .map((e) => `widget ${hhmmOf(c.clock, new Date(Math.max(e.startsAt, c.now.getTime())))} pose ${e.pose}`),
   },
@@ -575,7 +575,7 @@ describe("rule regressions", () => {
     expect(poseFamily("antsy")).toBe("eager");
     for (const pose of WIDGET_POSES) expect([pose, poseFamily(pose)]).not.toEqual([pose, "distress"]);
     const late = caseOf(byId("ls-done-late-self"));
-    expect(late.widgetToday.en.map((e) => e.pose)).toContain("shimmer_halo");
+    expect(late.widgetToday.en).toEqual(expect.arrayContaining([expect.objectContaining({ scene: "radiant_night", pose: "proud" })]));
     expect(rule("5.3.distress-pose.widget").check(late)).toEqual([]);
 
     const base = byId("times-nonstake-none-1221-r2300");
@@ -940,6 +940,34 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
     expect([...leaks]).toEqual([]);
   });
 
+  it("changes Home expressions at the widget's exact risk windows and clears concern at the cutoff", () => {
+    const active = caseOf(byId("probe-streak2"));
+    const missed = caseOf(byId("probe-missed1-short"));
+    for (const c of [active, missed]) {
+      const times = c.home(c.now).card.en.times;
+      const cutoff = c === active ? times.sleepDayAt : times.cutoffToday;
+      for (const [hours, pair] of [[4, ["worried", "wistful"]], [2, ["anxious", "startled"]], [1, ["panicked", "flustered"]]] as const) {
+        const at = new Date(cutoff.getTime() - hours * 60 * MINUTE);
+        const prior = new Date(at.getTime() - 1000);
+        const earlier = c.home(prior).card.en;
+        const face = c.home(at).card.en.model.zayt?.art;
+        expect(pair).toContain(face);
+        expect(pair).not.toContain(earlier.model.zayt?.art);
+        expect(homeNextChange({
+          now: prior, times, eagerStartsAt: earlier.view.deadline.eagerStartsAt, clock: c.clock,
+        })).toEqual(at);
+        for (const language of LANGUAGES) {
+          expect(c.widgetAt(language, at)?.pose).toBe(face);
+          expect(c.home(at).card[language].model.zayt?.art).toBe(face);
+        }
+      }
+      expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered"]).not.toContain(c.home(cutoff).card.en.model.zayt?.art);
+    }
+    const child = buildCase({ ...byId("probe-streak2"), profile: "child" });
+    const late = new Date(child.home(child.now).card.en.times.sleepDayAt.getTime() - 30 * MINUTE);
+    expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered"]).not.toContain(child.home(late).card.en.model.zayt?.art);
+  });
+
   it("WP-06: Home Zayt mood matches widget, London winter stake/nonstake, milestone homeNextChange, 5 opens, month impossible, earnback & LS-E", () => {
     const moodProblems: string[] = [];
     for (const fixture of fixtures) {
@@ -1093,7 +1121,7 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
 
     const poses: readonly string[] = WIDGET_POSES;
     const scenes: readonly string[] = WIDGET_SCENES;
-    for (const face of ["worried", "anxious", "panicked"] as const) {
+    for (const face of ["worried", "anxious", "panicked", "wistful", "startled", "flustered"] as const) {
       expect(poses).toContain(face);
       expect(poseFamily(face)).toBe("deadline");
     }

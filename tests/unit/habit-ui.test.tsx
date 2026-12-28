@@ -397,6 +397,33 @@ describe("WirdStreakCard and Home streak card model (WP-06, WP-07, WP-21)", () =
   const doneToday = (fullMet = false): HabitDay[] => [...twelve, { localDate: TODAY, status: "done", fullMet }];
   const cardAt = (days: HabitDay[], minutes: number, extra: Parameters<typeof homeCard>[2] = {}) =>
     homeCard(overview(days, {}, at(minutes)), "en", { now: at(minutes), showZayt: true, ...extra });
+  it("changes the expression at noon and evening without rerolling the speech slot", () => {
+    const cards = [11 * 60 + 59, 12 * 60, 18 * 60].map((minutes) => cardAt(twelve, minutes).model.zayt!);
+    expect(cards.map(({ art }) => art)).toEqual(["hopeful", "curious", "focused"]);
+    expect(new Set(cards.map(({ slot }) => slot)).size).toBe(1);
+  });
+
+  it("keeps deadline expressions out of quiet, protected and already counted days", () => {
+    const days = run(addDays(TODAY, -1), 2);
+    const settings = overview(days).settings;
+    const late = 22 * 60 + 30;
+    const urgent = cardAt(days, late).model.zayt!;
+    expect(urgent.art).toBe("panicked");
+    const quiet = cardAt(days, late, { context: { showDeadline: false } }).model.zayt!;
+    expect(quiet.art).not.toBe("panicked");
+    expect(quiet.slot).toBe(urgent.slot);
+    expect(quiet.speech).toEqual(urgent.speech);
+    for (const choice of [{ calmEvenings: true }, { showStreak: false }, { profile: "child" as const }]) {
+      const card = cardAt(days, late, { settings: { ...settings, ...choice } });
+      expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered"]).not.toContain(card.model.zayt?.art);
+    }
+    const protectedDay = cardAt(twelve, late, { context: { storedEvening: "graceStake" } });
+    expect(protectedDay.model.zayt?.art).toBe("focused");
+    const counted = cardAt([...days, ...run(TODAY, 1)], late);
+    expect(["content", "milestone"]).toContain(counted.model.zayt?.art);
+    expect(cardAt(days, late, { showZayt: false }).model.zayt).toBeNull();
+  });
+
   const preds = (key: string) => (COPY_META as Readonly<Record<string, CopyMeta>>)[key]?.preds ?? [];
   const planned = (value: HabitOverview, extra: Partial<HabitOverview["settings"]> = {}): HabitOverview => ({
     ...value,
@@ -1505,10 +1532,10 @@ describe("OffAppToast (D-16) and Home's live Zayt (INT-02)", () => {
 
     const { files, performances } = jest.requireActual<typeof import("@/lib/zayt/performances")>("@/lib/zayt/performances");
     for (const state of [
-      { name: "open", days: twelve, minutes: 15 * 60, context: {}, art: "warm" },
-      { name: "graceStake", days: twelve, minutes: 21 * 60 + 30, context: { storedEvening: "graceStake" as const }, art: "eager" },
-      { name: "bedtime", days: twelve, minutes: 23 * 60 + 30, context: {}, art: "sit" },
-      { name: "done", days: [...twelve, { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "shimmer" },
+      { name: "open", days: twelve, minutes: 15 * 60, context: {}, art: "curious" },
+      { name: "graceStake", days: twelve, minutes: 21 * 60 + 30, context: { storedEvening: "graceStake" as const }, art: "focused" },
+      { name: "bedtime", days: twelve, minutes: 23 * 60 + 30, context: {}, art: "sleepy" },
+      { name: "done", days: [...twelve, { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "content" },
       { name: "milestone", days: [...run(addDays(TODAY, -1), 13), { localDate: TODAY, status: "done" as const, fullMet: false }], minutes: 15 * 60, context: {}, art: "milestone" },
     ]) {
       mockRig.scenes = [];

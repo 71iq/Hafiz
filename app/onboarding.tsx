@@ -39,7 +39,8 @@ function OnboardingInner() {
   const { isDark, isLoaded, isRTL, themeColors, uiLanguage, setUiLanguage } = useSettings();
   const s = useStrings();
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const welcomeHeight = Math.max(144, Math.min(216, Math.round(height * 0.25)));
   const [profile, setProfile] = useState<HabitProfile | null>(null);
   const [address, setAddress] = useState<AddressForm | null>(null);
   const addressAvailable = useAsyncValue(
@@ -149,7 +150,7 @@ function OnboardingInner() {
   const renderWelcome = () => (
     <View style={{ flex: 1, justifyContent: "center", gap: 28 }}>
       <View style={{ alignItems: "center", gap: 12 }}>
-        {showZayt && <ZaytAnimation tier="M" height={144} animation="A04" presentationId="onboarding:welcome" />}
+        {showZayt && <ZaytAnimation tier="M" height={welcomeHeight} animation="A04" presentationId="onboarding:welcome" />}
         <Text style={manropeStyle(16, "semibold", { dir, align: "center", lineHeight: 24, color: textPrimary })}>
           {showZayt && habitSettings?.zaytTalks !== false ? s["ob.hello"] : s["ob.hello.plain"]}
         </Text>

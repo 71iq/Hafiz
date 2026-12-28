@@ -1,11 +1,11 @@
-// Packages studio scenes, flame art and the legacy bitmap widget export.
+// Packages flame art and the legacy bitmap widget export.
 // The live character is generated separately by scripts/widget-zayt/render.mjs.
 // Usage: node scripts/render-widget-art.mjs /path/to/studio/zayt/widget/out
 // The source is the studio's widget export (branch feat/zayt-widget-art, zayt/widget/README.md). It
 // holds res/drawable-nodpi/*.webp with the final names, clips.json with each one-shot's frames as
 // { "done": [{ "file": "hafiz_widget_zayt_done_00.webp", "durationMs": 110 }, ...], ... }, and
 // loops.json with each idle loop in the same format.
-import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeLampTiers } from "./widget-lamp-tiers.mjs";
@@ -61,16 +61,12 @@ const motion = (comment, drawableName) =>
     android:importantForAccessibility="no"/>
 `;
 
-// The v5 studio owns the mascot rasters. This import supplies the skies, flame
+// The v5 studio owns the mascot rasters. This import supplies flame
 // vectors and the original RemoteViews timing. Keep newer art and layouts.
 await mkdir(art, { recursive: true });
 const exported = path.join(source, "res", "drawable-nodpi");
 const files = (await readdir(exported)).filter((file) => /^hafiz_widget_(zayt|scene)_[a-z0-9_]+\.webp$/.test(file));
-const skies = files.filter((file) => file.startsWith("hafiz_widget_scene_") && !file.startsWith("hafiz_widget_scene_dawn_red_"));
-for (const file of await readdir(art)) {
-  if (file.startsWith("hafiz_widget_scene_") && !skies.includes(file)) await rm(path.join(art, file));
-}
-for (const file of skies) await copyFile(path.join(exported, file), path.join(art, file));
+// Keep the current grove skies from scripts/widget-zayt/skies.mjs.
 const names = new Set(files.map((file) => file.replace(/\.webp$/, "")));
 const need = (name) => {
   if (!names.has(name)) throw new Error(`The export has no ${name}.webp`);
@@ -120,7 +116,7 @@ for (const [clip, exported] of Object.entries(CLIPS)) {
   );
 }
 console.log(
-  `Copied ${skies.length} skies; wrote ${BLINKING.length} blinks, ${Object.keys(loops).length} loops and ${Object.keys(CLIPS).length} clips.`,
+  `Wrote ${BLINKING.length} blinks, ${Object.keys(loops).length} loops and ${Object.keys(CLIPS).length} clips.`,
 );
 
 // Streak flames: the export's SVGs become VectorDrawables. They use only filled paths, an evenodd

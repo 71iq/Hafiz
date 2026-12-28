@@ -6,7 +6,7 @@ import com.anonymous.hafiz.R
 
 /**
  * The artwork for a timeline entry. Ordinals select the corresponding child of hafiz_zayt_player.
- * The same vector sizes the player, supplies reduced motion and opens and closes each motion clip.
+ * The full-size render sizes the player and covers reduced motion. The launcher uses compact frames.
  */
 internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   IDLE(R.drawable.hafiz_zayt_idle, R.id.zayt_layer_idle),
@@ -31,14 +31,27 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   BOUNCE_UP(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up),
   LEAN_IN_STILL(R.drawable.hafiz_zayt_lean_in, R.id.zayt_layer_lean_in_still),
   BOUNCE_UP_STILL(R.drawable.hafiz_zayt_bounce_up, R.id.zayt_layer_bounce_up_still),
-  // The studio's first loop frame doubles as the reduced-motion still.
-  WORRIED(R.drawable.hafiz_widget_zayt_worried_loop_00, R.id.zayt_layer_worried),
-  ANXIOUS(R.drawable.hafiz_widget_zayt_anxious_loop_00, R.id.zayt_layer_anxious),
-  PANICKED(R.drawable.hafiz_widget_zayt_panicked_loop_00, R.id.zayt_layer_panicked);
+  WORRIED(R.drawable.hafiz_zayt_worried, R.id.zayt_layer_worried),
+  ANXIOUS(R.drawable.hafiz_zayt_anxious, R.id.zayt_layer_anxious),
+  PANICKED(R.drawable.hafiz_zayt_panicked, R.id.zayt_layer_panicked),
+  BASHFUL(R.drawable.hafiz_zayt_bashful, R.id.zayt_layer_bashful),
+  BALANCE(R.drawable.hafiz_zayt_balance, R.id.zayt_layer_balance),
+  PROUD(R.drawable.hafiz_zayt_proud, R.id.zayt_layer_proud),
+  CHERISH(R.drawable.hafiz_zayt_cherish, R.id.zayt_layer_cherish),
+  BEAMING(R.drawable.hafiz_zayt_beaming, R.id.zayt_layer_beaming),
+  WISTFUL(R.drawable.hafiz_zayt_wistful, R.id.zayt_layer_wistful),
+  STARTLED(R.drawable.hafiz_zayt_startled, R.id.zayt_layer_startled),
+  FLUSTERED(R.drawable.hafiz_zayt_flustered, R.id.zayt_layer_flustered),
+  HOP_PROUD(R.drawable.hafiz_zayt_proud, R.id.zayt_layer_hop_proud),
+  HOP_CHERISH(R.drawable.hafiz_zayt_cherish, R.id.zayt_layer_hop_cherish),
+  HOP_BEAMING(R.drawable.hafiz_zayt_beaming, R.id.zayt_layer_hop_beaming);
 
   val celebration: WidgetZayt?
     get() = when (this) {
       DONE -> HOP
+      PROUD -> HOP_PROUD
+      CHERISH -> HOP_CHERISH
+      BEAMING -> HOP_BEAMING
       MILESTONE -> TURN
       else -> null
     }
@@ -59,14 +72,14 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
 
   companion object {
     /**
-     * Engagement 4.2 to 4.4: the state picks the set and the level its motion. Deadline expressions use the original
-     * studio loops, while the ordinary last-hour poses stay still. JavaScript names the day's pose inside
+     * Engagement 4.2 to 4.4: the state picks the set and the level its motion. Deadline expressions follow the same
+     * 3D model, while the ordinary last-hour poses stay still. JavaScript names the day's pose inside
      * the set, and the pose picks the variant here; a night halo draws the same figure.
      */
     fun forEntry(entry: WidgetEntry): WidgetZayt = when (entry.state) {
       "welcome", "fresh_start" -> WELCOME
       // Filling the month ring keeps the done state and changes only the pose.
-      "done" -> if (entry.pose == "milestone") MILESTONE else DONE
+      "done" -> completion(entry.pose)
       "earn_back_done", "safe" -> DONE
       "milestone" -> MILESTONE
       "rest" -> REST
@@ -74,13 +87,30 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
       else -> openDay(entry)
     }
 
+    private fun completion(pose: String?): WidgetZayt = when (pose) {
+      "milestone" -> MILESTONE
+      "proud" -> PROUD
+      "cherish" -> CHERISH
+      "beaming" -> BEAMING
+      else -> DONE
+    }
+
     private fun openDay(entry: WidgetEntry): WidgetZayt {
       val pose = entry.pose?.removeSuffix("_halo")
       when (pose) {
+        "bashful" -> return BASHFUL
+        "balance" -> return BALANCE
+        "hopeful" -> return IDLE
+        "curious" -> return IDLE_WAVE
+        "sleepy" -> return REST
+        "wistful" -> return WISTFUL
+        "startled" -> return STARTLED
+        "flustered" -> return FLUSTERED
         "worried" -> return WORRIED
         "anxious" -> return ANXIOUS
         "panicked" -> return PANICKED
       }
+      if (entry.state == "begin" && pose == "wave") return WELCOME
       return when (entry.level) {
         "last" -> when (pose) {
           "ready" -> READY
