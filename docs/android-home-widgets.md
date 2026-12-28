@@ -6,7 +6,7 @@ A glance at the home screen should answer two questions. Does today count yet? H
 
 The widget is minimal and expressive: the flame and count, one short line, and Zayt, the largest thing on it. Zayt reacts to a deadline only when there is a streak to lose.
 
-Zayt is a drop of olive oil, the fuel of a lamp. The count sits beside the lamp. The background is the sky over an olive grove. While today is open, the sky darkens towards bedtime, the line names today's step, and Zayt shows how close the deadline is when the streak could break. When today counts, the scene turns gold, by night too, Zayt celebrates, and the widget needs no words.
+Zayt is a drop of olive oil, the fuel of a lamp. One small green olive hangs from his sprig. The count sits beside the lamp. The background is the sky over an olive grove. While today is open, the sky darkens towards bedtime, the line names today's step, and Zayt shows how close the deadline is when the streak could break. When today counts, the scene turns gold, by night too, Zayt celebrates, and the widget needs no words.
 
 The flame is the only fire in the Zayt system. It never appears on or around Zayt. A bead of oil hovers over a palm during the catch. Zayt never takes a pose that resembles worship. After a lost streak Zayt waves to invite a fresh start; the widget never counts the days away or blames the person.
 

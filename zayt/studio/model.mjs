@@ -141,6 +141,21 @@ function blade(length, width) {
   };
   return new THREE.Mesh(geo, material);
 }
+function oliveFruit() {
+  const geometry = new THREE.SphereGeometry(1, 32, 24);
+  const positions = geometry.attributes.position;
+  const colors = [];
+  for (let i = 0; i < positions.count; i++) {
+    const y = positions.getY(i);
+    const skin = new THREE.Color("#52400b").lerp(new THREE.Color("#9aab21"), 0.55 + 0.42 * y);
+    colors.push(skin.r, skin.g, skin.b);
+  }
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const fruit = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.26 }));
+  fruit.scale.set(0.143, 0.207, 0.143);
+  return fruit;
+}
+
 function aura(scene, profile) {
   const outline = [
     ...profile,
@@ -342,6 +357,22 @@ export function buildRig(scene) {
   );
   const large = blade(0.92, 0.298),
     small = blade(0.705, 0.217);
+  tube(
+    sprig,
+    [
+      [-0.058, 0.178, -0.01],
+      [-0.094, 0.105, 0.049],
+      [-0.123, 0.043, 0.109],
+    ],
+    0.021,
+    bark,
+  );
+  const stem = new THREE.Group();
+  stem.position.set(-0.123, 0.043, 0.109);
+  const olive = oliveFruit();
+  olive.position.y = -0.196;
+  stem.add(olive);
+  sprig.add(stem);
   sprig.add(large, small);
   large.position.set(0.075, 0.156, -0.008);
   small.position.set(0.071, 0.092, 0.018);
@@ -470,6 +501,7 @@ export function buildRig(scene) {
       body.uniforms[key].value = value;
     large.rotation.set(0.14, -0.09, ((39 + pose.leaf) * Math.PI) / 180);
     small.rotation.set(-0.32, 0.1, ((-12 + pose.leafFollower) * Math.PI) / 180);
+    stem.rotation.set(-0.19, 0, -0.57 - 0.004 * pose.leafFollower);
     feet.forEach((foot, index) => {
       const sign = index ? 1 : -1;
       foot.scale.set(0.224 + 0.055 * pose.feet, 0.182 + 0.011 * pose.feet, 0.249 + 0.058 * pose.feet);
