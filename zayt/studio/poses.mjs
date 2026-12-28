@@ -81,10 +81,6 @@ export function rest() {
       squeeze: 0,
       clench: 0,
       gape: 0,
-      lid: 0,
-      pupil: 0,
-      heartEyes: 0,
-      starEyes: 0,
     },
   };
 }
@@ -347,7 +343,6 @@ export function stillPose(name) {
       p.face.browHeight = 0.088;
       p.face.emphasis = 0.8;
       p.face.joy = 0.6;
-      p.face.sclera = 1;
       p.leafFollower = -17;
       p.kick[0] = 0.51;
       break;
@@ -368,7 +363,6 @@ export function stillPose(name) {
     case "cherish":
       p.heart = [-1.109, 2.22, 0.32];
       p.face.emphasis = 1;
-      p.face.heartEyes = 1;
       p.face.eyeY = 0.06;
       p.face.gaze = -0.075;
       p.face.browHeight = 0.092;
@@ -397,7 +391,6 @@ export function stillPose(name) {
         eyeY: 0.085,
         eyeOpen: 1.17,
         wet: 1,
-        pupil: 0.036,
         browHeight: 0.129,
         browTilt: -0.166,
         smile: -1.06,
@@ -420,8 +413,8 @@ export function stillPose(name) {
         emphasis: 1,
         eyeY: 0.042,
         eyeOpen: 1.03,
-        sclera: 1,
-        gaze: -0.083,
+        sclera: 0.36,
+        gaze: -0.064,
         browHeight: 0.104,
         browTilt: -0.075,
         browLift: -0.105,
@@ -483,7 +476,6 @@ export function stillPose(name) {
       p.face.browHeight = 0.038;
       p.face.browLift = -0.121;
       p.face.emphasis = 0.84;
-      p.face.sclera = 1;
       p.face.eyeY = 0.026;
       p.face.gaze = -0.054;
       p.face.smile = 0.56;
@@ -513,7 +505,7 @@ export function stillPose(name) {
       p.face.emphasis = 0.91;
       p.face.eyeOpen = 0.32;
       p.face.browTilt = -0.064;
-      p.face.browHeight = -0.18;
+      p.face.browHeight = -0.09;
       p.face.smile = 0.55;
       p.face.eyeY = -0.035;
       p.twig = -36;
@@ -547,10 +539,7 @@ export function stillPose(name) {
         emphasis: 1,
         eyeY: 0.019,
         eyeOpen: 0.89,
-        sclera: 0.92,
         gaze: -0.056,
-        pupil: -0.009,
-        lid: 0.68,
         browHeight: -0.028,
         browTilt: -0.115,
         smile: -1.09,
@@ -570,8 +559,7 @@ export function stillPose(name) {
       Object.assign(p.face, {
         emphasis: 1,
         eyeY: 0.045,
-        sclera: 0.99,
-        pupil: 0.018,
+        sclera: 0.42,
         gaze: 0.09,
         browLift: 0.044,
         browTilt: -0.108,
@@ -726,10 +714,8 @@ export function stillPose(name) {
       p.sparkleCount = 7;
       p.glow = 0.85;
       p.halo = 0.88;
-      happy(p, 1, 0);
-      p.face.starEyes = 1;
+      happy(p, 1, 1);
       p.face.emphasis = 1;
-      p.face.eyeY = 0.043;
       p.face.blush = 0.97;
       p.leaf = 18;
       break;
@@ -1071,7 +1057,7 @@ function breathPose(name, t) {
   } else {
     p.glow += 0.11 * breath;
     const laugh = accent(t, 0.69, 0.98, 2.41, 2.73);
-    p.face.eyeArc = name === "milestone" ? laugh : 1 - laugh;
+    p.face.eyeArc = 1 - laugh;
   }
   // One small thought per breath. The eyes lead the action, the sprig settles last.
   if (name === "bashful" || name === "wistful") {
@@ -1168,7 +1154,6 @@ function breathPose(name, t) {
     p.leafFollower -= 19 * accent(t, 1.07, 2.1, 2.3, 3.72);
   } else if (name === "worried") {
     p.face.gaze += 0.078 * look;
-    p.face.lid -= 0.49 * look;
     p.face.browLift += 0.046 * look;
     p.face.eyeY -= 0.086 * look;
     p.lean -= 6 * rad * look;
@@ -1177,7 +1162,7 @@ function breathPose(name, t) {
   } else if (name === "anxious") {
     const check = accent(t, 1.36, 1.59, 1.92, 2.25);
     p.scatter = accent(t, 0.26, 1.42, 1.71, 2.35);
-    p.face.gaze -= 0.256 * look - 0.023 * check;
+    p.face.gaze -= 0.194 * look - 0.023 * check;
     p.lean += rad * (10 * look - 2 * check);
     p.kick[0] += 0.41 * check;
     p.arms[1] += 19 * check;
@@ -1187,7 +1172,7 @@ function breathPose(name, t) {
     p.palmY += 0.104 * gasp;
     p.palmX += 0.06 * gasp;
     p.face.gape -= 0.45 * gasp;
-    p.face.pupil += 0.037 * gasp;
+    p.face.eyeY += 0.037 * gasp;
     p.face.browHeight += 0.04 * gasp;
     stretch(p, 0.051 * gasp);
     p.twig -= 12 * gasp;

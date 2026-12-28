@@ -62,10 +62,6 @@ export function oilMaterial(body, reflection) {
       squeeze: 0,
       clench: 0,
       gape: 0,
-      lid: 0,
-      pupil: 0,
-      heartEyes: 0,
-      starEyes: 0,
       glow: 0,
       fillHeight: 0,
       sweep: -2,
@@ -91,7 +87,7 @@ export function oilMaterial(body, reflection) {
     varying mat3 normals;
     uniform sampler2D slices,reflection; uniform vec3 oil;
     uniform float body,joy,eyeArc,wink,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,browLift,mouthCurve,smile,roundMouth,tremble,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
-    uniform float emphasis,sclera,wet,squeeze,clench,gape,lid,pupil,heartEyes,starEyes;
+    uniform float emphasis,sclera,wet,squeeze,clench,gape;
     float bell(vec2 v){return exp(-dot(v,v));}
     float ink(float distance){float aa=max(fwidth(distance)*.60,.0006);return 1.-smoothstep(-aa,aa,distance);}
     // Trace from the front skin to the far side of the deformed drop. The
@@ -234,92 +230,61 @@ export function oilMaterial(body, reflection) {
           vec2 shoulder=vec2(-.84,.66);vec2 armEnd=mix(vec2(-.99,.60),vec2(-.045,.63),chest)-shoulder;
           vec2 nearArm=p.xy-shoulder-armEnd*clamp(dot(p.xy-shoulder,armEnd)/dot(armEnd,armEnd),0.,1.);
           c*=1.-vec3(.21,.32,.36)*chest*exp(-dot(nearArm,nearArm)/.023);
-          // Cool the brow just as the eyes widen.
-          c*=1.-vec3(.38,.27,.03)*emphasis*smoothstep(1.20,1.89,p.y)*sclera;
           // Reflect two softboxes in the curved iris. The bottom catches the oil's light.
           vec2 cheek=vec2((abs(p.x)-.609)/.199,(p.y-.983)/.125);
           c=mix(c,vec3(1.,.295,.205),min(.94,.34+.42*blush)*bell(cheek/(1.+.26*emphasis)));
           vec2 freckles=vec2(abs(p.x)-.592,p.y-.985);
           float dots=min(length(freckles-vec2(.073,.02))-.024,length(freckles-vec2(-.011,-.011))-.017);
           c=mix(c,vec3(1.,.86,.60),.83*ink(dots));
-          // Move the pupil within the socket. A wide eye should retain its white rim.
-          float side=sign(p.x);
-          float travel=gaze*(1.-.78*sclera)*(1.-.8*wet);
-          float spacing=.407-.029*emphasis;
-          vec2 eye=vec2(abs(p.x-travel)-spacing,p.y-1.25-.046*emphasis-eyeY);
-          float rad=.192*eyeScale*(1.+.036*roundMouth+.562*emphasis+.129*wet);
+          vec2 eye=vec2(abs(p.x-gaze)-.407,p.y-1.25-eyeY);
+          float rad=.192*eyeScale*(1.+.10*roundMouth);
           float arc=max(eyeArc,step(0.,p.x)*wink);
           float ey=rad*(.115+.885*eyeOpen); vec2 uv=eye/vec2(rad,ey*1.118);
           float eyeMask=ink((length(uv)-1.)*min(rad,ey));
-          vec2 socket=uv;
-          float wide=clamp(max(sclera,roundMouth+.42*tremble),0.,1.)*(1.-squeeze);
-          vec2 offset=vec2(side*(gaze-travel),pupil)/rad;
-          offset=clamp(offset,vec2(-.34),vec2(.34));
-          uv=(uv-offset)/max(.46,1.-.42*wide);
           vec3 iris=mix(vec3(.132,.06,.049),vec3(.77,.376,.084),smoothstep(.026,1.,-uv.y)*eyeOpen);
           iris=mix(iris,vec3(.088,.043,.048),.96*(1.-smoothstep(.58,.71,length(uv-vec2(0.,.064))))*eyeOpen);
           iris=mix(iris,vec3(.175,.065,.016),smoothstep(.857,.981,length(uv)));
           iris+=vec3(.23,.18,.143)*bell((uv-vec2(-.035,.56))/vec2(.71,.29));
-          if(heartEyes>0.){
-            vec2 h=vec2(abs(uv.x),uv.y+.05);
-            float heart=length(h-vec2(.288,.224))-.349;
-            float tip=max(h.x*1.05-h.y-.667,h.y-.16);
-            float shape=1.-smoothstep(-.05,.02,min(heart,tip));
-            iris=mix(iris,mix(vec3(.32,.04,.08),vec3(1.,.19,.30),shape),heartEyes);
-          }
-          if(starEyes>0.){
-            // A four-point reflection lights up the eyes during a milestone.
-            vec2 distance=abs(uv-vec2(0.,.02));
-            float star=1.-smoothstep(.89,.99,sqrt(distance.x)+sqrt(distance.y));
-            iris=mix(iris,vec3(1.,.88,.21),starEyes*star);
-          }
           vec2 glintUV=(p.xy-vec2(sign(p.x)*.407+gaze,1.25+eyeY))/rad;
-          glintUV=mix(glintUV,vec2(side*uv.x,uv.y),emphasis);
           float glint=ink(min(length(glintUV-vec2(-.288,.378))-.279,length(glintUV-vec2(.34,-.369))-.115))*smoothstep(.35,.91,eyeOpen);
-          glint*=1.-.84*starEyes;
           if(arc>0.){
-            float span=.151+.084*emphasis;float x=clamp(eye.x/span,-1.,1.);
-            float arcY=(.114+.052*emphasis)*(1.-x*x)-.036;
-            float spine=arc*span;
+            float x=clamp(eye.x/.151,-1.,1.);
+            float arcY=.114*(1.-x*x)-.036;
+            float spine=arc*.151;
             float along=clamp(eye.x,-spine,spine);
-            float endCap=mix(rad,.037+.014*emphasis,arc);
-            float halfHeight=mix(ey*1.118,.037+.014*emphasis,arc);
+            float endCap=mix(rad,.037,arc);
+            float halfHeight=mix(ey*1.118,.037,arc);
             vec2 lens=vec2((eye.x-along)/endCap,(eye.y-arc*arcY)/halfHeight);
             eyeMask=ink((length(lens)-1.)*min(endCap,halfHeight));
             iris=mix(iris,vec3(.16,.073,.048),arc);
             glint*=1.-arc;
           }
-          float openEye=(1.-arc)*smoothstep(.18,.72,eyeOpen);
-          float lidEdge=lid*(.49+.34*socket.x);
-          float aperture=1.-smoothstep(.97-lidEdge,1.04-lidEdge,socket.y);
-          float outline=ink((length(socket)-1.)*min(rad,ey)-.018*emphasis);
-          if(wide>0.){
-            float mask=eyeMask*openEye*wide*aperture;
-            c=mix(c,vec3(.24,.094,.042),outline*wide*openEye*emphasis*aperture);
-            c=mix(c,vec3(1.,.975,.91),mask);
-            float irisEdge=ink((length(uv)-1.)*min(rad,ey));
-            eyeMask*=mix(1.,irisEdge,wide*openEye);
+          // Keep the original iris, catchlights and eye spacing at every intensity.
+          // A reaction can change the lids or waterline without scaling up the eyes.
+          if(sclera>0.){
+            float wide=sclera*(1.-arc)*smoothstep(.18,.72,eyeOpen);
+            c=mix(c,vec3(1.,.967,.861),eyeMask*wide);
+            eyeMask=mix(eyeMask,ink((length(uv)-.68)*min(rad,ey)),wide);
           }
-          eyeMask*=mix(1.,aperture,openEye*emphasis);
           if(wet>0.){
             // Broad, luminous waterline and a second reflection from below.
-            float pool=smoothstep(.34,.49,-socket.y-.15*socket.x*socket.x);
+            float pool=smoothstep(.34,.49,-uv.y-.15*uv.x*uv.x);
             iris=mix(iris,vec3(.24,.75,1.),.85*pool*wet);
-            iris+=vec3(.38,.45,.49)*wet*exp(-sq((socket.y+.44+.15*socket.x*socket.x)/.082));
-            glint=max(glint,wet*ink(length(uv-vec2(.37,.22))-.148)*openEye);
+            iris+=vec3(.38,.45,.49)*wet*exp(-sq((uv.y+.44+.15*uv.x*uv.x)/.082));
+            glint=max(glint,wet*ink(length(uv-vec2(.37,.22))-.148)*smoothstep(.35,.91,eyeOpen));
           }
           if(squeeze>0.){
             // A pinched eyelid forms a pair of creases meeting at the nose.
-            vec2 tangent=vec2(.399,.18); float t=clamp(dot(vec2(eye.x+.162,abs(eye.y)),tangent)/dot(tangent,tangent),0.,1.);
-            float crease=length(vec2(eye.x+.162,abs(eye.y))-t*tangent);
-            eyeMask=mix(eyeMask,ink(crease-.066),squeeze);
+            vec2 tangent=vec2(.272,.122); float t=clamp(dot(vec2(eye.x+.111,abs(eye.y)),tangent)/dot(tangent,tangent),0.,1.);
+            float crease=length(vec2(eye.x+.111,abs(eye.y))-t*tangent);
+            eyeMask=mix(eyeMask,ink(crease-.044),squeeze);
             iris=mix(iris,vec3(.18,.055,.045),squeeze);
             glint*=1.-squeeze;
           }
-          c=mix(c,mix(iris,vec3(1.,.995,.98),clamp(glint*highlight,0.,1.)),eyeMask);
-          float bx=(abs(p.x-travel*.35)-.455)/(.128+.12*emphasis);
-          float by=1.586+.103*emphasis+browHeight+.04*(1.-bx*bx)-.019*bx+browTilt*bx+browLift*sign(p.x);
-          float brow=ink(length(vec2(max(abs(bx)-.78,0.)*.111,p.y-by))-(.028+.026*emphasis)*clamp(1.-.45*abs(bx),.26,1.));
+          c=mix(c,mix(iris,vec3(1.,.995,.98),glint*highlight),eyeMask);
+          float bx=(abs(p.x-gaze*.35)-.455)/.128;
+          float by=1.586+browHeight+.04*(1.-bx*bx)-.019*bx+browTilt*bx+browLift*sign(p.x);
+          float brow=ink(length(vec2(max(abs(bx)-.78,0.)*.111,p.y-by))-.028*clamp(1.-.45*abs(bx),.26,1.));
           c=mix(c,vec3(.34,.122,.023),brow);
           float halfWidth=(.135+.036*mouthCurve+.055*joy)*(1.+.51*emphasis);
           float x=clamp(p.x/halfWidth,-1.,1.);
