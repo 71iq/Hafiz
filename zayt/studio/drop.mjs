@@ -33,17 +33,12 @@ function profile() {
   return path.getPoints(32);
 }
 
-// Keep the visible surface and the optical cross sections in sync. Each texel
-// describes one horizontal slice, including the centre offset when the tip lags.
+// The same curved surface carries the face and follows each bend.
 export function oilDrop() {
   const points = profile();
   const geometry = new THREE.LatheGeometry(points, 112);
   const { position, normal } = geometry.attributes;
   const count = points.length;
-  const length = 512;
-  const pixels = new Uint16Array(length * 4);
-  const slices = new THREE.DataTexture(pixels, length, 1, THREE.RGBAFormat, THREE.HalfFloatType);
-  slices.minFilter = slices.magFilter = THREE.LinearFilter;
   const rings = points.map(() => ({ x: 0, y: 0, radius: 0, dr: 0, dy: 0, dx: 0 }));
   const directions = Array.from({ length: geometry.parameters.segments + 1 }, (_, i) => {
     const a = (2 * Math.PI * i) / geometry.parameters.segments;
@@ -84,21 +79,7 @@ export function oilDrop() {
       }
     });
     position.needsUpdate = normal.needsUpdate = true;
-    let i = 1;
-    for (let k = 0; k < length; k++) {
-      const y = bottom + (k * span) / (length - 1);
-      while (i < count - 1 && rings[i].y < y) i++;
-      const a = rings[i - 1],
-        b = rings[i],
-        t = (y - a.y) / (b.y - a.y);
-      const sample = (l, r) => THREE.DataUtils.toHalfFloat(l + (r - l) * t);
-      pixels[4 * k] = sample(a.radius, b.radius);
-      pixels[4 * k + 1] = sample(a.x, b.x);
-      pixels[4 * k + 2] = sample(a.dy, b.dy);
-      pixels[4 * k + 3] = sample(-a.dr, -b.dr);
-    }
-    slices.needsUpdate = true;
   }
   shape(0, 0);
-  return { geometry, slices, shape };
+  return { geometry, shape };
 }
