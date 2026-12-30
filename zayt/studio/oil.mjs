@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export const palettes = { lemon: [244, 207, 70], muted: [237, 206, 89], gold: [224, 179, 45] };
+export const palettes = { lemon: [244, 207, 70], muted: [237, 206, 89], gold: [251, 171, 20] };
 
 function studioReflection() {
   const width = 384,
@@ -72,6 +72,8 @@ export function oilMaterial(body, reflection) {
   );
   return new THREE.ShaderMaterial({
     uniforms,
+    transparent: true,
+    premultipliedAlpha: true,
     vertexShader: `varying vec3 p; varying vec3 n;
     void main(){
       p=position;
@@ -80,41 +82,68 @@ export function oilMaterial(body, reflection) {
     }`,
     fragmentShader: `precision highp float;
     varying vec3 p; varying vec3 n;
+
     uniform sampler2D reflection; uniform vec3 oil;
     uniform float body,joy,eyeArc,wink,eyeOpen,gaze,eyeY,eyeScale,browHeight,browTilt,browLift,mouthCurve,smile,roundMouth,tremble,blush,highlight,glow,fillHeight,sweep,sweepGain,drift,chest;
     uniform float emphasis,sclera,wet,squeeze,clench,gape;
     float bell(vec2 v){return exp(-dot(v,v));}
     float ink(float distance){float aa=max(fwidth(distance)*.60,.0006);return 1.-smoothstep(-aa,aa,distance);}
     float sq(float x){return x*x;}
+    // Bright Gold, level 9. Lower lightness while retaining hue and the brightest glints.
+    vec3 deepenGold(vec3 rgb){
+      vec3 c=clamp(rgb,0.,1.);
+      float lo=min(c.r,min(c.g,c.b)), hi=max(c.r,max(c.g,c.b));
+      float l=.5*(lo+hi);
+      float newL=l-.24*(1.-smoothstep(.68,1.,l));
+      float scale=min(newL,1.-newL)/max(.00001,min(l,1.-l));
+      return clamp(vec3(newL)+(c-l)*scale,0.,1.);
+    }
     void main(){
       vec3 normal=normalize(n); float depth=max(normal.z,0.);
       vec3 reflected=reflect(vec3(0.,0.,-1.),normal);
       float env=texture2D(reflection,vec2(atan(reflected.x,reflected.z)/6.283185+.5+drift,asin(clamp(reflected.y,-1.,1.))/3.141593+.5)).r;
       float key=max(dot(normal,normalize(vec3(-.62,.86,.60))),0.);
       float fill=max(dot(normal,normalize(vec3(.7,.17,.92))),0.);
-      // Soft shading around the silhouette keeps the body and limbs solid gold.
-      float edge=1.-smoothstep(.38,.98,depth);
-      vec3 c=oil-vec3(.055,.097,.116)*edge;
-      c=mix(c,oil-vec3(.137,.165,.118),1.-smoothstep(.02,.34,depth));
-      c+=vec3(.01,.014,.004)*(key-.5);
+      // Golden oil has a pale transmitted core, an amber meniscus and a thin reflected rim.
+      float pathLength=1.-smoothstep(.1,1.,depth);
+      float topLight=smoothstep(-.65,.85,normal.y);
+      float backlit=smoothstep(.55,.85,normal.x)*smoothstep(-.7,.15,normal.y);
+      vec3 amber=vec3(.86,.33,.021);
+      vec3 c=mix(amber,oil+vec3(.02,.015,.0),.08+.92*depth);
+      c=mix(c,vec3(1.,.84,.22),.46*topLight+.16*key);
+      c=mix(c,vec3(1.,.57,.06),.36*(1.-topLight));
+      c=mix(c,vec3(.78,.29,.0),.66*pathLength);
+      c=mix(c,vec3(1.,.776,.162),.63*bell(vec2((depth-.51)/.104,(normal.y+.186)/.8)));
+      c+=vec3(.12,.112,.08)*key + vec3(.03,.04,.01)*fill;
+      c=mix(c,vec3(1.,.88,.37),.82*backlit);
+      c=mix(c,vec3(1.,.92,.47),.83*bell(vec2((depth-.24)/.11,(normal.y-.19)/.91)));
+      c=mix(c,vec3(.76,.29,.025),.78*(1.-smoothstep(.04,.17,depth)));
       if(body<.5){
-        c*=.84+.17*key+.06*fill;
-        float softbox=bell(vec2((normal.x+.43)/.36,(normal.y-.60)/.27));
-        c=mix(c,vec3(1.,.879,.46),.62*softbox+.12*env);
+        c*=.83+.14*key+.045*fill;
+        float softbox=bell(vec2((normal.x+.43)/.32,(normal.y-.60)/.24));
+        c=mix(c,vec3(1.,.945,.72),.76*softbox+.14*env);
+        c=deepenGold(c);
       } else {
-        c=mix(c,vec3(.978,.736,.235),.82*smoothstep(2.06,2.74,p.y));
-        c=mix(c,vec3(1.,.853,.37),env*.29*(1.-smoothstep(-.3,.25,normal.x)));
-        float lens=bell(vec2((normal.x-.73)/.20,(normal.y+.38)/.58));
-        c=mix(c,vec3(.99,.759,.16),lens*.65);
-        float streakX=p.x+.38-.36*(p.y-1.80);
-        float box=bell(vec2(streakX/.056,(p.y-1.80)/.257));
-        float lobe=bell(vec2(streakX/.132,(p.y-1.82)/.45));
-        c=mix(c,vec3(1.,.89,.51),lobe*.85);
-        c=mix(c,vec3(1.,.985,.81),smoothstep(.07,.75,box)*smoothstep(1.43,1.82,p.y)*.98);
-        float pool=bell(vec2((normal.x-.60)/.47,(normal.y+.59)/.31));
-        float focus=bell(vec2((normal.x-.64)/.21,(normal.y+.60)/.22));
-        c=mix(c,vec3(1.,.795,.22),pool*.95);
-        c=mix(c,vec3(1.,.905,.47),focus*.98);
+        float streakX=normal.x+.55-.07*normal.y;
+        float box=bell(vec2(streakX/.08,(normal.y-.556)/.135))*smoothstep(1.64,1.88,p.y);
+        float lobe=bell(vec2(streakX/.28,(normal.y-.53)/.28));
+        float fleck=bell(vec2((streakX-.214)/.052,(normal.y-.49)/.044))*smoothstep(1.73,1.85,p.y)*(1.-smoothstep(2.04,2.16,p.y));
+        float transmitted=bell(vec2((normal.x+.17)/.68,(normal.y+.18)/.67));
+        c=mix(c,vec3(1.,.864,.315),.65*transmitted);
+        c*=1.-vec3(.065,.165,.23)*smoothstep(.24,.92,-normal.y);
+        float reflectedFloor=bell(vec2((depth-.353)/.186,(normal.y+.91)/.22));
+        c=mix(c,vec3(1.,.79,.23),.875*reflectedFloor);
+        c=mix(c,vec3(1.,.95,.71),min(.73,lobe*.56+.49*env));
+        c=mix(c,vec3(1.,1.,.941),.95*smoothstep(.13,.36,box+fleck));
+        float pool=bell(vec2((normal.x-.54)/.42,(normal.y+.58)/.32));
+        float focus=bell(vec2((normal.x-.57)/.31,(normal.y+.62)/.108));
+        c=mix(c,vec3(1.,.81,.19),pool*.96);
+        float bounce=bell(vec2((normal.y+.725-.29*normal.x)/.14,(normal.x-.65)/.29));
+        c=mix(c,vec3(1.,.921,.441),bounce*.82);
+        c=mix(c,vec3(1.,.973,.718),focus*.9);
+        c=mix(c,vec3(1.,.931,.532),.52*bell(vec2((depth-.46)/.09,(normal.y+.35)/.34)));
+        c=mix(c,vec3(.67,.26,.016),.56*smoothstep(2.46,2.77,p.y));
+        c=deepenGold(c);
         float latitude=p.y+.23*(1.-depth)+.13*p.x*p.x-.040*normal.x;
         float band=sweepGain*(1.-smoothstep(0.,.31,abs(latitude-sweep)))*smoothstep(.04,.5,depth);
         float faceZone=smoothstep(.72,.91,p.y)*(1.-smoothstep(1.43,1.63,p.y));
