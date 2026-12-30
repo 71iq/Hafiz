@@ -315,7 +315,6 @@ export function buildRig(scene) {
     body = oilMaterial(true, environment),
     limb = oilMaterial(false, environment);
   const liquid = oilDrop();
-  body.uniforms.slices.value = liquid.slices;
   const drop = new THREE.Mesh(liquid.geometry, body);
   drop.scale.z = 0.81;
   torso.add(drop);
