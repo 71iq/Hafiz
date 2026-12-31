@@ -1032,7 +1032,9 @@ describe("second sitting (REMIND-07), line memory (WP-10) & preview (B3-FIX)", (
     const pNow = new Date(planned.at.getTime() - 15 * 60_000);
     const soon = pNow.getTime() + 60_000, late = pNow.getTime() - 60_000;
     mockFake.scheduled.push({ osId: "old", data: { source: "hafiz-reminder", logId: "old", type: planned.type, localDate: planned.localDate, route: planned.route, at: soon, contentKey: "old" }, request: {} as ReminderRequest });
-    expect((await previewReminders(store.db, { now: pNow, language: "en" })).next?.at.getTime()).toBe(soon);
+    const retained = await previewReminders(store.db, { now: pNow, language: "en" });
+    expect(retained.next?.at.getTime()).toBe(soon);
+    expect(retained.learnedAnchorAt?.getTime()).toBe(soon);
     mockFake.scheduled[0] = { ...mockFake.scheduled[0], data: { ...mockFake.scheduled[0].data, at: pNow.getTime() + 3 * 60_000 } };
     expect((await previewReminders(store.db, { now: pNow, language: "en" })).next?.at.getTime()).toBe(planned.at.getTime());
     mockFake.scheduled[0] = { ...mockFake.scheduled[0], data: { ...mockFake.scheduled[0].data, at: late } };

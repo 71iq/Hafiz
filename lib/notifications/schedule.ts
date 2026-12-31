@@ -895,12 +895,15 @@ export async function previewReminders(
   const today = input.clock.dateOf(now);
   const clockInput = engagementClockOf(input);
   const learnedTimes = engagementTimes(clockInput, today);
-  const mainSlot = plan.slots.find((slot) => slot.localDate === today && slot.type === "wird_reminder");
-  const actualMain = input.flexible ? mainSlot?.at : learnedTimes.anchorAt;
   // A failed listing falls back to the plan, as before.
   const scheduled = reminderPlatform.supportsScheduling ? await reminderPlatform.listScheduled().catch(() => []) : [];
+  const next = nextReminder(plan.slots, scheduled, now, plan.skipped);
+  // A reminder about to fire keeps its old time. Both labels must describe that same alarm.
+  const actualMain = next?.type === "wird_reminder" && next.localDate === today
+    ? next.at
+    : input.flexible ? null : learnedTimes.anchorAt;
   return {
-    next: nextReminder(plan.slots, scheduled, now, plan.skipped),
+    next,
     prayerTimesSet: times.prayerTimesSet,
     bedtimeMinutes: input.clock.minutesOf(learnedTimes.bedtimeAt),
     sleepMinutes: input.clock.minutesOf(learnedTimes.sleepAt),
