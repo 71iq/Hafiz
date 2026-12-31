@@ -294,7 +294,7 @@ export const homeMonthGoal = monthGoalForSettings;
 
 /**
  * The next instant Home's card can change without new data: a phase boundary (2.5), the eager start,
- * noon and 17:00 for the `am` and `pm` lines, 04:00 for "Counted for", V (R_day − 2 h
+ * 07:00 and 08:00 for the bead toss, noon and 17:00 for the `am` and `pm` lines, 04:00 for "Counted for", V (R_day − 2 h
  * without V) for home.near on a milestone evening, the make-up cutoff and its stake windows, and midnight. Null when none is left before midnight.
  */
 export function homeNextChange(
@@ -313,6 +313,8 @@ export function homeNextChange(
   const candidates = [
     ...(input.routine ? [+input.routine.from, +input.routine.until] : []),
     at(4 * 60),
+    at(7 * 60),
+    at(8 * 60),
     at(12 * 60),
     at(17 * 60),
     times.anchorAt.getTime(),

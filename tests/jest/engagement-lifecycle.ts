@@ -1073,6 +1073,7 @@ export function poseFamily(
   switch (pose) {
     case null:
       return null;
+    case "playful":
     case "bashful":
     case "balance":
     case "hopeful":
@@ -1094,6 +1095,14 @@ export function poseFamily(
     case "antsy":
     case "ready":
       return "eager";
+    case "droopy":
+    case "peeking":
+    case "uneasy":
+    case "gulp":
+    case "braced":
+    case "jolted":
+    case "dashing":
+    case "frazzled":
     case "wistful":
     case "startled":
     case "flustered":

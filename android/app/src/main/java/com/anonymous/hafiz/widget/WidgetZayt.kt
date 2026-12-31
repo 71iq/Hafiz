@@ -44,7 +44,16 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   FLUSTERED(R.drawable.hafiz_zayt_flustered, R.id.zayt_layer_flustered),
   HOP_PROUD(R.drawable.hafiz_zayt_proud, R.id.zayt_layer_hop_proud),
   HOP_CHERISH(R.drawable.hafiz_zayt_cherish, R.id.zayt_layer_hop_cherish),
-  HOP_BEAMING(R.drawable.hafiz_zayt_beaming, R.id.zayt_layer_hop_beaming);
+  HOP_BEAMING(R.drawable.hafiz_zayt_beaming, R.id.zayt_layer_hop_beaming),
+  PLAYFUL(R.drawable.hafiz_zayt_playful, R.id.zayt_layer_playful),
+  DROOPY(R.drawable.hafiz_zayt_droopy, R.id.zayt_layer_droopy),
+  PEEKING(R.drawable.hafiz_zayt_peeking, R.id.zayt_layer_peeking),
+  UNEASY(R.drawable.hafiz_zayt_uneasy, R.id.zayt_layer_uneasy),
+  GULP(R.drawable.hafiz_zayt_gulp, R.id.zayt_layer_gulp),
+  BRACED(R.drawable.hafiz_zayt_braced, R.id.zayt_layer_braced),
+  JOLTED(R.drawable.hafiz_zayt_jolted, R.id.zayt_layer_jolted),
+  DASHING(R.drawable.hafiz_zayt_dashing, R.id.zayt_layer_dashing),
+  FRAZZLED(R.drawable.hafiz_zayt_frazzled, R.id.zayt_layer_frazzled);
 
   val celebration: WidgetZayt?
     get() = when (this) {
@@ -108,6 +117,15 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
         "wistful" -> return WISTFUL
         "startled" -> return STARTLED
         "flustered" -> return FLUSTERED
+        "playful" -> return PLAYFUL
+        "droopy" -> return DROOPY
+        "peeking" -> return PEEKING
+        "uneasy" -> return UNEASY
+        "gulp" -> return GULP
+        "braced" -> return BRACED
+        "jolted" -> return JOLTED
+        "dashing" -> return DASHING
+        "frazzled" -> return FRAZZLED
         "worried" -> return WORRIED
         "anxious" -> return ANXIOUS
         "panicked" -> return PANICKED

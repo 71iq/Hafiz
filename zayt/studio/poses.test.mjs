@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { idlePose, practiceNames, rest, sample, stillPose } from "./poses.mjs";
+import { idlePose, practiceNames, rest, routineNames, sample, stillPose } from "./poses.mjs";
 
 test("a hop compresses the drop, then the lower layers settle after contact", () => {
   const hop = { id: "A06", seconds: 1.6 };
@@ -49,4 +49,22 @@ test("the face and gestures match the still at each loop seam", () => {
       }
     }
   }
+});
+
+test("each new gesture changes the silhouette and recovers its starting pose", () => {
+  const silhouettes = new Set();
+  for (const name of routineNames) {
+    const held = stillPose(name);
+    silhouettes.add(JSON.stringify([held.lean, held.arms, held.kick, held.height, held.cheeks]));
+    const samples = Array.from({ length: 49 }, (_, frame) => idlePose(name, frame / 12));
+    assert.ok(samples.some(p =>
+      Math.abs(p.lean - held.lean) > 0.08 || Math.abs(p.height - held.height) > 0.04 ||
+      Math.abs(p.arms[0] - held.arms[0]) > 30 || Math.abs(p.bead[1] - held.bead[1]) > 0.4), name);
+    for (const pose of [samples[0], samples.at(-1)]) {
+      for (const channel of ["root", "kick", "arms", "wrists", "bead"]) {
+        assert.ok(pose[channel].every((value, i) => Math.abs(value - held[channel][i]) < 1e-8), name + " " + channel);
+      }
+    }
+  }
+  assert.equal(silhouettes.size, 9);
 });

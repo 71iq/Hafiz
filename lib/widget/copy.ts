@@ -1,5 +1,5 @@
 import { inRoutine, routinePose, type RoutineWindow } from "@/lib/engagement/routine";
-import { completionPose, firstHello } from "@/lib/zayt/expressions";
+import { completionPose, firstHello, morningTrick } from "@/lib/zayt/expressions";
 import { setFifo } from "@/lib/bounded-cache";
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
 import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
@@ -283,7 +283,7 @@ function calmSky(at: Date, clock: DayClock): WidgetScene {
 function ordinaryPose(date: LocalDate, minute: number): WidgetPose {
   if (minute < 300 || minute >= 1320) return "sleepy";
   if (minute < 420) return "bashful";
-  if (minute < 480) return "balance";
+  if (minute < 480) return morningTrick(date);
   if (minute < 600) return "warm";
   if (minute < 720) return "rest";
   if (minute < 840) return "wave";

@@ -194,14 +194,15 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     const history = [...days("done", "2026-11-10", "2026-11-19"), ...days("grace", "2026-11-20", "2026-11-21")];
     const options = { profile, zaytTalks: false, sleepMinutes: sleep * 60, days: [...history, ...days("done", "2026-11-22", "2026-11-22")], now: at(D, 6) };
     const alternate = ["wistful", "startled", "flustered"];
-    const faces = ["worried", "anxious", "panicked", ...alternate];
+    const faces = ["worried", "anxious", "panicked", ...alternate,
+      "droopy", "peeking", "uneasy", "gulp", "braced", "jolted", "dashing", "frazzled"];
     for (const makeUp of [false, true]) {
       const input = makeUp ? { ...options, days: history } : options;
       const end = makeUp ? at(D, 12, 30) : at(D, sleep);
       const moments = [4, 2, 1].map((h) => new Date(end.getTime() - h * 60 * MINUTE));
       const timeline = build(input);
       const poses = moments.map((t) => entryAt(timeline, t).pose);
-      if (profile === "self") expect(poses).toEqual(alternate);
+      if (profile === "self") expect(poses).toEqual(makeUp ? ["worried", "anxious", "panicked"] : alternate);
       else for (const pose of poses) expect(faces).not.toContain(pose);
       const withoutArt = build({ ...input, showZayt: false });
       for (const t of moments) {
@@ -629,5 +630,41 @@ describe("the daily grove and the learned invitation", () => {
       routineFor: (date) => ({ from: at(date, 8), center: at(date, 8, 30), until: at(date, 9, 15), strong: true }),
     });
     expect(entryAt(after, at(D, 8, 30)).pose).not.toBe(entryAt(before, at(D, 8, 30)).pose);
+  });
+});
+
+describe("Zayt's expression rotation", () => {
+  it("reaches eight awake poses and all 14 adult deadline drawings without changing an active slot", () => {
+    const awake = new Set<string | null>();
+    const deadlines = [new Set(), new Set(), new Set()];
+    for (let offset = 0; offset < 5; offset++) {
+      const date = addDays(D, offset);
+      const back = (n: number) => addDays(date, -n);
+      const options = {
+        now: at(date, 5),
+        days: [...days("done", back(13), back(4)), ...days("grace", back(3), back(2)), ...days("done", back(1), back(1))],
+      };
+      const timeline = build(options);
+      const child = build({ ...options, profile: "child" });
+      const calm = build({ ...options, calmEvenings: true });
+      const makeUp = build({ ...options, days: options.days.slice(0, -1) });
+      for (const hour of [6, 7, 8, 10, 12, 14, 16]) awake.add(entryAt(timeline, at(date, hour)).pose);
+      for (const [index, hours] of [4, 2, 1].entries()) {
+        const now = at(date, 23 - hours);
+        const current = entryAt(timeline, now);
+        const refreshed = build({ ...options, now: new Date(+now + MINUTE), language: "ar" });
+        expect(refreshed.entries[0].pose).toBe(current.pose);
+        expect(entryAt(timeline, new Date(+now + 59 * MINUTE)).pose).toBe(current.pose);
+        expect(entryAt(makeUp, at(date, 12 - hours, 30)).pose).not.toBe(current.pose);
+        for (const capped of [calm, child]) expect(entryAt(capped, now).pose).not.toBe(current.pose);
+        deadlines[index].add(current.pose);
+      }
+    }
+    expect(awake).toEqual(new Set(["bashful", "balance", "playful", "warm", "rest", "wave", "open", "glow"]));
+    expect(deadlines).toEqual([
+      new Set(["worried", "wistful", "droopy", "peeking", "uneasy"]),
+      new Set(["anxious", "startled", "gulp", "braced", "jolted"]),
+      new Set(["panicked", "flustered", "dashing", "frazzled"]),
+    ]);
   });
 });

@@ -24,6 +24,15 @@ export const POSTURES = {
   wistful: 20,
   startled: 21,
   flustered: 22,
+  playful: 23,
+  droopy: 24,
+  peeking: 25,
+  uneasy: 26,
+  gulp: 27,
+  braced: 28,
+  jolted: 29,
+  dashing: 30,
+  frazzled: 31,
 } as const;
 export type ZaytPose = keyof typeof POSTURES;
 

@@ -38,6 +38,7 @@ describe("Zayt state machine", () => {
     expect(Object.keys(POSTURES)).toEqual(["rest", "warm", "wave", "eager", "sit", "shimmer", "milestone",
       "attentive", "focused", "sleepy", "content", "worried", "anxious", "panicked", "hopeful", "curious",
       "bashful", "balance", "proud", "cherish", "wistful", "startled", "flustered",
+      "playful", "droopy", "peeking", "uneasy", "gulp", "braced", "jolted", "dashing", "frazzled",
     ]);
     expect(Object.keys(MOMENTS)).toEqual(["A04", "A06", "A06b", "A06c", "A07", "A08", "A08s", "A10", "A11", "A15", "A17", "A20", "A21"]);
     expect(zaytMoment("A07", 7).clip).toBe("A07week");
