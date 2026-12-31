@@ -89,12 +89,12 @@ export function oilMaterial(body, reflection) {
     float bell(vec2 v){return exp(-dot(v,v));}
     float ink(float distance){float aa=max(fwidth(distance)*.60,.0006);return 1.-smoothstep(-aa,aa,distance);}
     float sq(float x){return x*x;}
-    // Bright Gold, level 9. Lower lightness while retaining hue and the brightest glints.
+    // Bright Gold, level 7. Lower lightness while retaining hue and the brightest glints.
     vec3 deepenGold(vec3 rgb){
       vec3 c=clamp(rgb,0.,1.);
       float lo=min(c.r,min(c.g,c.b)), hi=max(c.r,max(c.g,c.b));
       float l=.5*(lo+hi);
-      float newL=l-.24*(1.-smoothstep(.68,1.,l));
+      float newL=l-.12*(1.-smoothstep(.68,1.,l));
       float scale=min(newL,1.-newL)/max(.00001,min(l,1.-l));
       return clamp(vec3(newL)+(c-l)*scale,0.,1.);
     }
