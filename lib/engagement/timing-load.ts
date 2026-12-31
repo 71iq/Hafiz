@@ -1,3 +1,5 @@
+import { readPlannedCues } from "@/lib/engagement/intention";
+import { practiceRoutine, type RoutineFor } from "@/lib/engagement/routine";
 import { z } from "zod";
 import {
   sleepMinutesFor,
@@ -7,7 +9,7 @@ import {
 } from "@/lib/engagement/clock";
 import { lifetimeThrough } from "@/lib/engagement/facts";
 import { taperHolds } from "@/lib/engagement/lifecycle";
-import { readEngagementLog, type EngagementEvent } from "@/lib/engagement/log";
+import { readEngagementLog, ROUTINE_OFF_KEY, type EngagementEvent } from "@/lib/engagement/log";
 import { recordOffer, type OfferChoice } from "@/lib/engagement/motivation";
 import {
   anchorFingerprint,
@@ -35,7 +37,7 @@ import {
 import { writeUserSetting } from "@/lib/database/user-settings";
 import { parseSettingJson, readUserSettings } from "@/lib/database/setting-reads";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
-import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
 import type { HabitOverview } from "@/lib/habit/queries";
 import { HABIT_SETTING_KEYS } from "@/lib/habit/settings";
 import { isRestDay } from "@/lib/habit/rest-days";
@@ -46,6 +48,8 @@ import { studyArmsOn, studyLimitsOf, type StudyState } from "@/lib/engagement/ex
 import { isFired, readLogSince, readSessionStartsSince, responseWindowOf } from "@/lib/notifications/log";
 import { ramadanOn } from "@/lib/notifications/ramadan";
 import {
+  MAIN_ANCHOR_KEY,
+  parseSavedAnchor,
   readLocalSetting,
   readReminderPrefs,
   writeLocalSetting,
@@ -72,6 +76,8 @@ const DAY_MS = 86_400_000;
 
 const stateSchema = z.object({
   exact: z.boolean().catch(false),
+  flexible: z.boolean().optional().catch(false),
+  routineSince: z.string().datetime().optional().catch(undefined),
   moved: z
     .object({ anchor: z.string(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
     .nullable()
@@ -91,7 +97,13 @@ const stateSchema = z.object({
  * `since`: when this anchor was first planned, for the morning offset (reset on an anchor change).
  * `from`: when learning began on this device, for the evening start, which no anchor change resets.
  */
-const anchorRecordSchema = z.object({ anchor: z.string(), since: z.string().datetime(), from: z.string().datetime() });
+const anchorRecordSchema = z.object({
+  zone: z.string().optional(),
+  routineFrom: z.string().datetime().optional(),
+  anchor: z.string(),
+  since: z.string().datetime(),
+  from: z.string().datetime(),
+});
 export type TimingAnchorRecord = z.infer<typeof anchorRecordSchema>;
 
 export async function readTimingState(db: DatabaseExecutor): Promise<TimingState> {
@@ -127,9 +139,16 @@ export function learningSince(
 export async function noteTimingAnchor(db: DatabaseExecutor, anchor: ReminderAnchor, now: Date): Promise<void> {
   const key = anchorFingerprint(anchor);
   const record = await readLocalSetting(db, TIMING_ANCHOR_KEY, anchorRecordSchema);
-  if (record?.anchor === key) return;
+  const zone = deviceTimeZone(now);
+  if (record?.anchor === key && record.zone === zone) return;
   const at = now.toISOString();
-  await writeLocalSetting(db, TIMING_ANCHOR_KEY, { anchor: key, since: at, from: record?.from ?? at });
+  await writeLocalSetting(db, TIMING_ANCHOR_KEY, {
+    zone,
+    anchor: key,
+    since: record?.anchor === key ? record.since : at,
+    from: record?.from ?? at,
+    routineFrom: record?.zone && record.zone !== zone ? at : record?.routineFrom,
+  });
 }
 
 /**
@@ -153,9 +172,12 @@ export type TimingContext = Readonly<{
   since: Readonly<{ morning: Date; evening: Date }>;
   starts: readonly TimingStart[];
   learned: LearnedTiming;
+  routineFor?: RoutineFor;
+  flexible?: boolean;
 }>;
 
 export type TimingLoadInput = Readonly<{
+  plannedCues?: ReadonlyMap<LocalDate, unknown>;
   now: Date;
   clock?: DayClock;
   prefs: Pick<ReminderPrefs, "anchor" | "ramadanAnchor">;
@@ -167,11 +189,11 @@ export type TimingLoadInput = Readonly<{
 
 export async function loadTimingContext(
   db: DatabaseExecutor,
-  { now, clock = deviceClock, prefs, prayers, profile, hijriOffset = 0 }: TimingLoadInput,
+  { now, clock = deviceClock, prefs, prayers, plannedCues, profile, hijriOffset = 0 }: TimingLoadInput,
 ): Promise<TimingContext> {
   const anchorKey = anchorFingerprint(prefs.anchor);
   const [settingsMap, instants] = await Promise.all([
-    readUserSettings(db, [TIMING_KEY, TIMING_ANCHOR_KEY]),
+    readUserSettings(db, [TIMING_KEY, TIMING_ANCHOR_KEY, ROUTINE_OFF_KEY, MAIN_ANCHOR_KEY]),
     readCountedStarts(db, new Date(now.getTime() - STARTS_LOOKBACK_DAYS * DAY_MS)),
   ]);
   const storedState = parseSettingJson(settingsMap.get(TIMING_KEY), stateSchema);
@@ -187,17 +209,67 @@ export async function loadTimingContext(
     isRamadan: ramadanOn(hijriOffset),
   });
   const learned = learnTiming({ starts, now, state, anchorAt, since, child: profile === "child" });
-  return { state, anchorKey, since, starts, learned };
+  const context = { state, anchorKey, since, starts, learned };
+  if (
+    profile === "child" ||
+    state.exact ||
+    settingsMap.get(ROUTINE_OFF_KEY) === "true" ||
+    !record ||
+    record.anchor !== anchorKey ||
+    (record.zone && record.zone !== deviceTimeZone(now))
+  )
+    return context;
+  const floor = Math.max(
+    +since.morning,
+    +since.evening,
+    record.routineFrom ? Date.parse(record.routineFrom) : 0,
+    state.routineSince ? Date.parse(state.routineSince) : 0,
+  );
+  const usable = starts.filter((s) => +s.at >= floor && s.at < now);
+  const ramadan = ramadanOn(hijriOffset);
+  const prayer =
+    prefs.anchor.kind === "prayer"
+      ? (date: LocalDate) => {
+          if (!prayers(date)) return null;
+          const at = anchorAt(date);
+          return at && clock.dateOf(at) === date ? clock.minutesOf(at) : null;
+        }
+      : undefined;
+  const cues = plannedCues ?? (await readPlannedCues(db, clock.dateOf(now)).catch(() => null));
+  if (!cues) return context;
+  // An actual saved choice may guide one gentle cue even before enough practice.
+  // A default, stale or substituted time is never evidence of a routine.
+  const saved = parseSavedAnchor(settingsMap.get(MAIN_ANCHOR_KEY));
+  const explicit = saved && anchorFingerprint(saved) === anchorKey;
+  const cache = new Map<LocalDate, ReturnType<RoutineFor>>();
+  const routineFor: RoutineFor = (date) => {
+    if (cues.has(date)) return null;
+    if (!cache.has(date)) {
+      const seasonal = prefs.ramadanAnchor && ramadan(date);
+      const forecast = seasonal ? null : practiceRoutine(usable, clock, date, prayer);
+      const chosen = !forecast && !seasonal && explicit && (!prayer || prayer(date) !== null) ? anchorAt(date) : null;
+      cache.set(date, chosen && clock.dateOf(chosen) === date
+        ? { center: chosen, from: chosen, until: new Date(chosen.getTime() + 30 * 60_000), strong: false }
+        : forecast);
+    }
+    return cache.get(date) ?? null;
+  };
+  return {
+    ...context,
+    routineFor,
+    flexible: state.flexible === true && !state.fade && !state.night && !state.eveningOnly,
+  };
 }
 
 /** The learned timing, or none when it cannot be read: reminders then keep the chosen times. */
-export async function readLearnedTiming(db: DatabaseExecutor, input: TimingLoadInput): Promise<LearnedTiming> {
-  return loadTimingContext(db, input)
-    .then((context) => context.learned)
-    .catch((error: unknown) => {
-      console.warn("[Timing] Could not read the learned times:", error);
-      return NO_LEARNED_TIMING;
-    });
+export async function readPracticeTiming(
+  db: DatabaseExecutor,
+  input: TimingLoadInput,
+): Promise<Pick<TimingContext, "learned" | "routineFor" | "flexible">> {
+  return loadTimingContext(db, input).catch((error: unknown) => {
+    console.warn("[Timing] Could not read the learned times:", error);
+    return { learned: NO_LEARNED_TIMING };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -249,7 +321,7 @@ export async function loadTimingOffer(
   const clockInput = withLearnedTiming(base, learned);
   const times = engagementTimes(clockInput, today);
   const chosen = chosenAnchorAt(base)(today);
-  const movedAt = chosen && times.anchorAt.getTime() !== chosen.getTime() ? times.anchorAt : null;
+  const movedAt = !context.flexible && chosen && times.anchorAt.getTime() !== chosen.getTime() ? times.anchorAt : null;
   // D-63: wird reminders that went out and whose 2-hour window has closed.
   const sessions = sessionStarts.map((start) => Date.parse(start)).filter(Number.isFinite);
   const cues: MorningCue[] = log
@@ -375,7 +447,13 @@ export async function answerTimingOffer(
 
 /** set.learned.off: "Use the exact time I chose". */
 export async function setExactReminderTime(db: DatabaseExecutor, exact: boolean): Promise<void> {
-  await updateTimingState(db, (state) => ({ ...state, exact }));
+  await updateTimingState(db, (state) => ({ ...state, exact, flexible: false }));
+}
+export async function setRoutineEnabled(db: AppDatabase, enabled: boolean) {
+  await db.withTransactionAsync(async (tx) => {
+    await writeLocalSetting(tx, ROUTINE_OFF_KEY, !enabled);
+    await updateTimingState(tx, (state) => ({ ...state, flexible: false, routineSince: new Date().toISOString() }));
+  });
 }
 
 /**

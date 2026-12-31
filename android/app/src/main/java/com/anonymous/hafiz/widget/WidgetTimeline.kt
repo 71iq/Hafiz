@@ -92,7 +92,7 @@ object WidgetLimits {
     "earn_back_done", "done", "welcome", "safe", "milestone", "day_off", "rest",
   )
   val SCENES = setOf(
-    "dawn", "morning", "day", "golden", "dusk", "night", "midnight", "sunrise", "radiant", "radiant_night", "milestone", "calm",
+    "dawn", "morning", "day", "golden", "dusk", "night", "midnight", "sunrise", "radiant", "radiant_high", "radiant_late", "radiant_night", "milestone", "calm",
     "dawn_rose",
   )
   val POSES = setOf(

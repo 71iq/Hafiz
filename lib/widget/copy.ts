@@ -1,3 +1,4 @@
+import { inRoutine, routinePose, type RoutineWindow } from "@/lib/engagement/routine";
 import { completionPose, firstHello } from "@/lib/zayt/expressions";
 import { setFifo } from "@/lib/bounded-cache";
 import { renderCopy, type CopyValues } from "@/lib/engagement/copy";
@@ -89,6 +90,7 @@ export type WidgetStepSource = Readonly<{
 export type WidgetLater = Readonly<{ at: Date; localDate: LocalDate }>;
 
 export type WidgetCopyInput = Readonly<{
+  routine?: RoutineWindow | null;
   clock: DayClock;
   plan: WidgetPlanFacts;
   language: "en" | "ar";
@@ -262,11 +264,31 @@ function darkAt(times: EngagementTimes): number {
   return (times.eveningAt ?? new Date(times.sleepDayAt.getTime() - 2 * HOUR)).getTime();
 }
 
-/** A calm sky by the time of day: dawn before the anchor, morning to noon, then day, night once dark. */
-function calmSky(at: Date, clock: DayClock, times: EngagementTimes): WidgetScene {
-  if (at.getTime() >= darkAt(times)) return "night";
-  if (at.getTime() < times.anchorAt.getTime()) return "dawn";
-  return clock.minutesOf(at) < NOON ? "morning" : "day";
+// The grove follows local daylight independently of when the learner wants a reminder.
+// The existing morning and afternoon bookends stay recognizable on return.
+export const GROVE_MINUTES = [300, 420, 480, 600, 720, 840, 960, 1080, 1200, 1320] as const;
+function calmSky(at: Date, clock: DayClock): WidgetScene {
+  const minute = clock.minutesOf(at);
+  if (minute < 300 || minute >= 1320) return "midnight";
+  if (minute < 420) return "dawn";
+  if (minute < 480) return "sunrise";
+  if (minute < 600) return "morning";
+  if (minute < 960) return "day";
+  if (minute < 1080) return "golden";
+  if (minute < 1200) return "dusk";
+  return "night";
+}
+
+// Rotate a small cast every two hours. Use local date and slot, never the refresh time.
+function ordinaryPose(date: LocalDate, minute: number): WidgetPose {
+  if (minute < 300 || minute >= 1320) return "sleepy";
+  if (minute < 420) return "bashful";
+  if (minute < 480) return "balance";
+  if (minute < 600) return "warm";
+  if (minute < 720) return "rest";
+  if (minute < 840) return "wave";
+  const pool = ["open", "glow", "warm"] as const;
+  return pool[(parseDateDays(date) + Math.floor((minute - 840) / 120)) % pool.length];
 }
 
 /**
@@ -286,9 +308,9 @@ function widgetArt(
   switch (state) {
     case "begin":
     case "earn_back_open":
-      return [state === "begin" && night ? "night" : calmSky(at, clock, times), level === "steady" ? "warm" : "calm"];
+      return [state === "begin" && night ? "night" : calmSky(at, clock), level === "steady" ? "warm" : "calm"];
     case "fresh_start":
-      return [calmSky(at, clock, times), "welcome"];
+      return [calmSky(at, clock), "welcome"];
     case "make_up":
       if (level === "last") return ["dawn_rose", "ready"];
       if (level === "eager") return ["dawn_rose", "eager"];
@@ -298,20 +320,22 @@ function widgetArt(
       switch (level) {
         case "last":
           // A grace-stake evening stays eager in its last hour, still (4.3).
-          return ["night", stakeKind === "graceStake" ? "eager" : "ready"];
+          return [clock.minutesOf(at) >= 1320 ? "midnight" : "night", stakeKind === "graceStake" ? "eager" : "ready"];
         case "eager":
-          return ["dusk", "eager"];
+          return [night ? "night" : "dusk", "eager"];
         case "steady":
-          return [dark ? "golden" : "day", "warm"];
+          return [calmSky(at, clock), "warm"];
         default:
-          return [calmSky(at, clock, times) === "night" ? "golden" : calmSky(at, clock, times), "calm"];
+          return [calmSky(at, clock), "calm"];
       }
     case "rest":
       return ["midnight", "rest"];
     case "earn_back_done":
     case "done":
     case "safe":
-      return [night ? "radiant_night" : "radiant", "done"];
+      if (night) return ["radiant_night", "done"];
+      if (clock.minutesOf(at) >= 16 * 60) return ["radiant_late", "done"];
+      return [clock.minutesOf(at) >= NOON ? "radiant_high" : "radiant", "done"];
     case "welcome":
       return ["sunrise", "welcome"];
     case "milestone":
@@ -832,14 +856,33 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
     "path.short": pathShort,
   };
   const morning = clock.minutesOf(at) < NOON;
-  // Reuse the launcher layers for the two calm performances.
-  // An open morning stretches, then the afternoon tilts into a one-handed wave.
   const drawing = (): WidgetPose => {
     if (expression) return expression;
     if (monthMetToday) return "milestone";
     if (state === "begin" && lifetime === 0) return firstHello(deadline.phase, Math.floor(clock.minutesOf(at) / 60));
     if (state === "open_day" && facts.firstWeekDay === 1) return "balance";
-    if (state === "open_day" && poseSet === "calm") return morning ? "rest" : "wave";
+    if (state === "open_day" && (poseSet === "calm" || poseSet === "warm")) {
+      if (
+        input.routine &&
+        !(input.plan.date === date && (input.plan.tally?.pageUnits || input.plan.tally?.countedMs || input.plan.tally?.memorizeStep)) &&
+        !quiet &&
+        !facts.child &&
+        input.later?.localDate !== date &&
+        !input.elsewhere &&
+        inRoutine(input.routine, at)
+      ) {
+        const pose = routinePose(input.routine, clock);
+        // Android's rest/wave posters are the hopeful/curious drawings.
+        const base =
+          poseSet === "calm"
+            ? ordinaryPose(date, clock.minutesOf(input.routine.center))
+            : widgetPose(poseSet, date, scene);
+        if (pose === "warm" && base.replace("_halo", "") === "warm") return "open";
+        if ((pose === "hopeful" && base === "rest") || (pose === "curious" && base === "wave")) return "warm";
+        return pose;
+      }
+      if (poseSet === "calm") return ordinaryPose(date, clock.minutesOf(at));
+    }
     if (state === "done" && !facts.offAppToday) {
       const smile = completionPose(lifetime);
       if (smile !== "content") return smile;

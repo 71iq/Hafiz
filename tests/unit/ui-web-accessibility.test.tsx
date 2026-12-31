@@ -55,6 +55,7 @@ jest.mock("@/lib/settings/context", () => ({
 const mockDb = {};
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDb }));
 jest.mock("@/lib/notifications/settings", () => ({
+  readLocalSetting: jest.fn(async () => null),
   readReminderPrefs: jest.fn(async () => jest.requireActual("@/lib/notifications/types").DEFAULT_REMINDER_PREFS),
   writeReminderPref: jest.fn(async () => {}),
 }));
@@ -432,15 +433,17 @@ describe("switch rows on web", () => {
     expect(getComputedStyle(tracks[0]).pointerEvents).toBe("none");
   }
 
-  it("renders all ten web reminder switches with single tab stops and toggles with Space/Enter", async () => {
+  it("renders all web reminder switches with single tab stops and toggles with Space/Enter", async () => {
     await show(<ReminderSettingsSection />);
     const rows = [...host.querySelectorAll<HTMLElement>('[role="switch"]')];
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(11);
     expect(switchNamed(en.notifMasterLabel).getAttribute("aria-checked")).toBe("true");
     expect(switchNamed(en.notifTypeWird).getAttribute("aria-checked")).toBe(String(DEFAULT_REMINDER_PREFS.types.wird_reminder));
     expect(switchNamed(en.notifTypeKahf).getAttribute("aria-checked")).toBe("false");
     const values = rows.map((row) => row.getAttribute("aria-checked"));
+    expect(switchNamed(en.routineUse).getAttribute("aria-checked")).toBe("true");
     expect(values).toEqual([
+      "true",
       "true",
       "false",
       ...TOGGLEABLE_NOTIFICATION_TYPES.filter((type) => type !== "remind_later").map((type) => String(DEFAULT_REMINDER_PREFS.types[type])),

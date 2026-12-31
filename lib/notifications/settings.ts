@@ -20,9 +20,10 @@ import {
  * Everything else here is device-local: permission prompts, back-off and pending follow-ups.
  */
 const PREF_PREFIX = "notif_pref_";
+export const MAIN_ANCHOR_KEY = "notif_pref_anchor";
 const PREF_KEYS = {
   enabled: "notif_pref_enabled",
-  anchor: "notif_pref_anchor",
+  anchor: MAIN_ANCHOR_KEY,
   ramadanAnchor: "notif_pref_ramadan_anchor",
   badge: "notif_pref_badge",
   backup: "notif_pref_backup",
@@ -84,8 +85,8 @@ function onOff(value: string | undefined, fallback: boolean): boolean {
   return fallback;
 }
 
-/** The stored second sitting: an anchor, or null for "off", a missing value or one that does not parse. */
-function parseReviewAnchor(value: string | undefined | null): ReminderAnchor | null {
+/** A saved anchor, or null for "off", a missing value or one that does not parse. */
+export function parseSavedAnchor(value: string | undefined | null): ReminderAnchor | null {
   return value === "off" ? null : parseJson(value, anchorSchema);
 }
 
@@ -105,7 +106,7 @@ export function parseReminderPrefs(values: ReadonlyMap<string, string>): Reminde
     types,
     anchor: parseJson(values.get(PREF_KEYS.anchor), anchorSchema) ?? DEFAULT_REMINDER_PREFS.anchor,
     backup: backup === "off" ? "off" : backup && /^\d{1,4}$/.test(backup) && Number(backup) < 1440 ? Number(backup) : null,
-    reviewAnchor: parseReviewAnchor(values.get(REVIEW_ANCHOR_KEY)),
+    reviewAnchor: parseSavedAnchor(values.get(REVIEW_ANCHOR_KEY)),
     ramadanAnchor: (RAMADAN_ANCHORS as readonly string[]).includes(ramadan ?? "") ? (ramadan as RamadanAnchor) : null,
     badge: onOff(values.get(PREF_KEYS.badge), DEFAULT_REMINDER_PREFS.badge),
   };
@@ -143,7 +144,7 @@ export async function readReminderPrefs(db: DatabaseExecutor): Promise<ReminderP
 /** The saved second sitting alone, for screens that edit it without the other preferences. */
 export async function readReviewAnchor(db: DatabaseExecutor): Promise<ReminderAnchor | null> {
   const values = await readSettings(db, "key = ?", [REVIEW_ANCHOR_KEY]);
-  return parseReviewAnchor(values.get(REVIEW_ANCHOR_KEY));
+  return parseSavedAnchor(values.get(REVIEW_ANCHOR_KEY));
 }
 
 /** Each change writes one key, so turning one type off never touches the others (NOT-11). */

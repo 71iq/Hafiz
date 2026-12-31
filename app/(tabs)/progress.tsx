@@ -1,3 +1,4 @@
+import { RhythmSheet } from "@/components/habit/RhythmSheet";
 import { isFullDay } from "@/lib/engagement/facts";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
@@ -69,6 +70,7 @@ export default function ProgressScreen() {
   const s = useStrings();
   const { isDark, isRTL, uiLanguage, effectiveTheme } = useSettings();
   const db = useDatabase();
+  const [rhythmOpen, setRhythmOpen] = useState(false);
   const { isLaptop } = useScreenContentLayout({ maxWidth: DESKTOP_CONTENT_MAX_WIDTH });
 
   const { overview: habit, failed: habitFailed } = useHabitOverview(db);
@@ -483,6 +485,14 @@ export default function ProgressScreen() {
           <HifzProgressCard progress={hifzProgress} language={uiLanguage} isDark={isDark} s={s} />
         ) : null}
 
+        {habit?.settings.profile === "self" && (
+          <>
+            <Button variant="outline" label={s["rh.title"]} onPress={() => setRhythmOpen(true)} />
+            {rhythmOpen && (
+              <RhythmSheet open readOnly onClose={() => setRhythmOpen(false)} db={db} language={uiLanguage} s={s} />
+            )}
+          </>
+        )}
         {longTerm ? <LongTermRows progress={longTerm} language={uiLanguage} /> : null}
 
         <LazyDefaultDeckProgressChart

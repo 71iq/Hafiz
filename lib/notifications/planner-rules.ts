@@ -119,6 +119,9 @@ type HabitInput = HabitProjectionInput["habit"];
 export type DeliveredReminder = Readonly<{ type: string; templateId: string; localDate: LocalDate; at: Date }>;
 
 export type PlannerInput = Readonly<{
+  routineFor?: import("@/lib/engagement/routine").RoutineFor;
+  flexible?: boolean;
+  pendingMain?: ReadonlyMap<LocalDate, number>;
   now: Date;
   clock: DayClock;
   prefs: ReminderPrefs;

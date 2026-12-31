@@ -799,3 +799,45 @@ describe("planNotifications properties & 14-day horizon / standby (3.13)", () =>
     expect(restricted.slots.some((s) => s.templateId === "notifTKahf1" || s.templateId === "notifTKahf2")).toBe(false);
   });
 });
+
+describe("optional flexible main sitting", () => {
+  const fixture = (changes: Partial<PlannerInput> = {}) =>
+    input({
+      random: undefined,
+      flexible: true,
+      horizonDays: 1,
+      habit: { days: days(streak(18)), pause: null },
+      prefs: prefsWith({ anchor: { kind: "clock", minutes: 840 } }),
+      routineFor: (date) => ({
+        center: RIYADH.at(date, 900),
+        from: RIYADH.at(date, 870),
+        until: RIYADH.at(date, 945),
+        strong: true,
+      }),
+      ...changes,
+    });
+  const minute = (overrides: Partial<PlannerInput> = {}) =>
+    todayOf(planNotifications(fixture(overrides)), "wird_reminder")?.at;
+  it("moves an eligible slot and keeps it after the old time only if pending", () => {
+    expect(minute()).toEqual(RIYADH.at(TODAY, 890));
+    expect(minute({ flexible: false })).toEqual(RIYADH.at(TODAY, 840));
+    expect(minute({ now: RIYADH.at(TODAY, 870) })).toBeUndefined();
+    expect(minute({ now: RIYADH.at(TODAY, 870), pendingMain: new Map([[TODAY, +RIYADH.at(TODAY, 890)]]) })).toEqual(
+      RIYADH.at(TODAY, 890),
+    );
+    expect(planNotifications(fixture()).slots).toHaveLength(
+      planNotifications(fixture({ flexible: false })).slots.length,
+    );
+  });
+  it("keeps the original for children, choices, ambiguity, review order and a distant routine", () => {
+    expect(minute({ profile: "child" })).toEqual(RIYADH.at(TODAY, 840));
+    expect(minute({ plannedCues: new Map([[TODAY, "work"]]) })).toEqual(RIYADH.at(TODAY, 840));
+    expect(minute({ routineFor: () => null })).toEqual(RIYADH.at(TODAY, 840));
+    expect(
+      minute({
+        prefs: prefsWith({ anchor: { kind: "clock", minutes: 840 }, reviewAnchor: { kind: "clock", minutes: 880 } }),
+      }),
+    ).toEqual(RIYADH.at(TODAY, 840));
+    expect(minute({ prefs: prefsWith({ anchor: { kind: "clock", minutes: 480 } }) })).toEqual(RIYADH.at(TODAY, 480));
+  });
+});

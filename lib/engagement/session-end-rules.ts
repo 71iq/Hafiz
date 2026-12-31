@@ -13,7 +13,7 @@ import {
 import type { MonthGoal } from "@/lib/engagement/month";
 import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/select";
 import type { PlanUnit } from "@/lib/engagement/step";
-import { addDays, type LocalDate } from "@/lib/habit/dates";
+import { addDays, diffDays, type LocalDate } from "@/lib/habit/dates";
 import { isStreakMilestone } from "@/lib/habit/milestones";
 import { KHATM_KEY, type MissedMoment } from "@/lib/engagement/missed-moments";
 import type { WirdTally } from "@/lib/habit/minimum";
@@ -88,6 +88,7 @@ export type SessionOfferState = Readonly<{
 }>;
 
 export type SessionEndContext = Readonly<{
+  familiar?: boolean;
   now: Date;
   language: CopyLanguage;
   address?: AddressForm;
@@ -526,6 +527,14 @@ export function pickSpeech(
   const stored = context.speech.today[slot];
   const kept = lines.find((line) => line.key === stored);
   if (kept) return kept;
+  // Prefer the existing "same time tomorrow" invitation only for an ordinary result.
+  const sameTime = slot === "done" && context.familiar && lines.find((line) => line.key === "se.z.done3");
+  if (
+    sameTime &&
+    !context.speech.recent.includes(sameTime.key) &&
+    !context.speech.shown?.some((item) => item.key === sameTime.key && diffDays(item.date as LocalDate, today) <= 10)
+  )
+    return sameTime;
   return selectDatedLine({
     candidates: lines,
     keyOf: (line) => line.key,

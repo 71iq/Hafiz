@@ -1,3 +1,4 @@
+import { inRoutine, routinePose, type RoutineWindow } from "@/lib/engagement/routine";
 /**
  * Engagement spec v4, 8.3, 2.9 and 5.3: the Home streak card as a model. One main line for the day
  * state, the notes that go with it, the wird days, the month ring, the earn-back dots, Zayt's still
@@ -24,8 +25,15 @@ import { runLengthEndingOn, toDayMap } from "@/lib/habit/streak";
 import { graceEarnedOn, isWirdDay, lifetimeTierStart } from "@/lib/engagement/facts";
 import { datedHistory, selectDatedLine, type DatedUse } from "@/lib/engagement/select";
 import { MONTH_CLOSE_NEED, type FinishStrongChoice, type MonthGoal } from "@/lib/engagement/month";
-import { fullMinimum, makeUpStep, minuteSplit, stepIsOtherPath, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
-import { addDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
+import {
+  fullMinimum,
+  makeUpStep,
+  minuteSplit,
+  stepIsOtherPath,
+  type PlanUnit,
+  type StepAmount,
+} from "@/lib/engagement/step";
+import { addDays, diffDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import type { OffAppTargets } from "@/lib/habit/off-app";
 import { PAGE_UNITS, type WirdMinimum, type WirdTally } from "@/lib/habit/minimum";
 import type { HabitRules } from "@/lib/habit/rules-date";
@@ -64,6 +72,7 @@ export type HomeNote = HomeLine & Readonly<{ id: string; once?: true; dismissibl
 export type HomeLater = Readonly<{ at: Date; prayer: string | null; prayerName?: PrayerName | null; time: string }>;
 
 export type HomeCardInput = Readonly<{
+  routine?: RoutineWindow | null;
   view: EngagementView;
   snapshot: HabitSnapshot;
   /** The settled days the view was built from. */
@@ -781,7 +790,21 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
       facts.showStreak && !input.calmEvenings && input.showDeadline !== false
         ? deadlineExpression(facts, input.snapshot, times, now)
         : null;
+    const inviting =
+      !concerned &&
+      dayState === "DAY-OPEN" &&
+      pose === "warm" &&
+      deadline.escalation === "steady" &&
+      !facts.child &&
+      facts.firstWeekDay !== 1 &&
+      !input.calmEvenings &&
+      input.showDeadline !== false &&
+      facts.showStreak &&
+      input.minimumProgress === 0 &&
+      !input.quietCounts &&
+      inRoutine(input.routine, now);
     const art = () => {
+      if (inviting && input.routine) return routinePose(input.routine, input.clock ?? deviceClock);
       if (concerned) return concerned;
       if ((dayState === "DAY-START" || dayState === "DAY-NOPLAN") && facts.lifetime === 0) {
         return firstHello(deadline.phase, hourOf(input));
@@ -798,7 +821,8 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
     // A cheer's wave stands in for the warm still, so the day's stored line keeps its warm slot (D-10).
     const cheerWave = pose === "wave" && (dayState === "DAY-OPEN" || dayState === "DAY-EARNBACK");
     const slot = `${dayState}|${cheerWave ? "warm" : pose}|${family ?? "none"}`;
-    const speech = input.zaytTalks === false || family === null ? null : pickSpeech(input, family, slot, monthGoal);
+    const speech =
+      input.zaytTalks === false || family === null ? null : pickSpeech(input, family, slot, monthGoal, inviting);
     if (speech) keys.push(speech.key);
     zayt = {
       pose,
@@ -985,7 +1009,13 @@ function speechValues(input: HomeCardInput, key: string): CopyValues {
  * D-10 and 3.9: the stored key for this slot while it is still eligible; otherwise the 3.9 selection
  * for the date and slot over the eligible lines.
  */
-function pickSpeech(input: HomeCardInput, family: string, slot: string, monthGoal: MonthGoal | null): HomeLine | null {
+function pickSpeech(
+  input: HomeCardInput,
+  family: string,
+  slot: string,
+  monthGoal: MonthGoal | null,
+  inviting: boolean,
+): HomeLine | null {
   const options = { language: input.language, address: input.address };
   // D-38: downloaded copy-pack lines join their family's pool.
   const bank = [...(SPEECH.get(family) ?? []), ...copyPackKeys("home", family)];
@@ -1008,11 +1038,22 @@ function pickSpeech(input: HomeCardInput, family: string, slot: string, monthGoa
   // of the day, so the slot changes its line at most once.
   const untimed = stored !== null ? lines.filter((entry) => !timeBound(entry.key)) : lines;
   const pool = untimed.length > 0 ? untimed : lines;
+  const starts =
+    inviting && input.minimumProgress === 0
+      ? pool.filter(
+          (line) =>
+            ["home.z.open3", "home.z.open5", "home.z.open9", "home.z.open10"].includes(line.key) &&
+            !input.speech?.recent.includes(line.key) &&
+            !input.speech?.shown?.some(
+              (item) => item.key === line.key && diffDays(item.date as LocalDate, input.snapshot.today) <= 10,
+            ),
+        )
+      : [];
   // 3.9: the shared selection, seeded by the date and slot: no line Home showed in the last 10 days,
   // month-2 variety, and recency and novelty weights.
   const today = input.snapshot.today;
   return selectDatedLine({
-    candidates: pool,
+    candidates: starts.length ? starts : pool,
     keyOf: (entry) => entry.key,
     date: today,
     seed: `${today}|${slot}`,

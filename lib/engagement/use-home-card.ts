@@ -185,7 +185,12 @@ export function useHomeCard(
 
   // Rebuild at the next instant the card can change without new data.
   const nextChange = fresh
-    ? homeNextChange({ now, times: fresh.times, eagerStartsAt: fresh.view.deadline.eagerStartsAt })
+    ? homeNextChange({
+        now,
+        times: fresh.times,
+        routine: fresh.routine,
+        eagerStartsAt: fresh.view.deadline.eagerStartsAt,
+      })
     : null;
   useEffect(() => {
     if (!nextChange) return;

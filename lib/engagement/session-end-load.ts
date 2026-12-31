@@ -1,3 +1,7 @@
+import { engagementTimes, sleepMinutesFor } from "@/lib/engagement/clock";
+import { withLearnedTiming } from "@/lib/engagement/timing";
+import { readPracticeTiming } from "@/lib/engagement/timing-load";
+import { awakeRoutine, inRoutine } from "@/lib/engagement/routine";
 import { observePace } from "@/lib/engagement/pace";
 import { renderCopy } from "@/lib/engagement/copy";
 import { readSurahNowSteady } from "@/lib/engagement/surah-result";
@@ -45,7 +49,7 @@ import type { HifzPlan } from "@/lib/hifz/plan";
 import { rescheduleReminders } from "@/lib/notifications/schedule";
 import { readOptInPrompts, readPermissionPrompt } from "@/lib/notifications/permission";
 import { reminderPlatform } from "@/lib/notifications/platform";
-import { hijriDateOf } from "@/lib/notifications/ramadan";
+import { hijriDateOf, ramadanOn } from "@/lib/notifications/ramadan";
 import { deviceClock } from "@/lib/notifications/clock";
 import { resolveAnchorAt } from "@/lib/notifications/day-times";
 import { readReminderPrefs } from "@/lib/notifications/settings";
@@ -78,6 +82,7 @@ const DAY_MS = 24 * 60 * 60_000;
 const notesSchema = z.record(z.string(), z.string());
 
 type SessionRow = Readonly<{
+  credited?: boolean;
   id: string;
   started_at: string;
   local_date: LocalDate;
@@ -110,7 +115,7 @@ export async function readSessionRow(
         `SELECT ${ROW_COLUMNS} FROM review_sessions WHERE id = ? AND deleted_at IS NULL`,
         [id],
       );
-      if (row) return row;
+      if (row) return { ...row, credited: true };
     }
   }
   return db.getFirstAsync<SessionRow>(
@@ -231,7 +236,10 @@ export async function loadSessionEndCard(
     ),
     quiet(readPicks(db, SESSION_SURFACE, addDays(today, -SESSION_SPEECH_MEMORY_DAYS)), []),
     quiet(readLastPickBefore(db, { surface: SESSION_SURFACE, slot: SESSION_POOL_SLOT, before: today }), null),
-    quiet(readUserSettings(db, [SESSION_NOTES_KEY, ENGAGEMENT_ADDRESS_KEY, DECLARED_WHOLE_QURAN_KEY]), new Map<string, string>()),
+    quiet(
+      readUserSettings(db, [SESSION_NOTES_KEY, ENGAGEMENT_ADDRESS_KEY, DECLARED_WHOLE_QURAN_KEY, PRAYER_LOCATION_KEY]),
+      new Map<string, string>(),
+    ),
   ]);
   const notes = stage1Settings.get(SESSION_NOTES_KEY) ?? null;
   const addressVal = stage1Settings.get(ENGAGEMENT_ADDRESS_KEY) ?? null;
@@ -250,7 +258,47 @@ export async function loadSessionEndCard(
     const since = row && row.started_at < khatmSince ? row.started_at : khatmSince;
     return { fullQuran: true, completedHere: await quiet(completedQuranDuring(db, since), false) };
   };
-  const [surahNowSteady, { fullQuran, completedHere }, tally] = await Promise.all([
+  // Match the credited start, never the finish time or a nearby unrelated session.
+  const familiarStart = async () => {
+    if (
+      result.event?.kind !== "minimum_met" ||
+      !settings?.showZayt ||
+      settings.zaytTalks === false ||
+      settings.profile === "child" ||
+      !row?.credited ||
+      row.local_date !== today
+    )
+      return false;
+    const start = new Date(row.started_at);
+    if (!Number.isFinite(+start) || start > now || deviceClock.dateOf(start) !== today) return false;
+    const prefs = await readReminderPrefs(db);
+    const prayers = createPrayerTimesLookup(parsePrayerLocation(stage1Settings.get(PRAYER_LOCATION_KEY)));
+    const timing = await readPracticeTiming(db, {
+      now,
+      prefs,
+      prayers,
+      profile: settings.profile,
+      hijriOffset: settings.hijriOffset,
+    });
+    const times = engagementTimes(
+      withLearnedTiming(
+        {
+          clock: deviceClock,
+          prayers,
+          anchor: prefs.anchor,
+          reviewAnchor: prefs.reviewAnchor,
+          ramadanAnchor: prefs.ramadanAnchor,
+          isRamadan: ramadanOn(settings.hijriOffset),
+          sleepMinutes: sleepMinutesFor(settings.profile, settings.sleepTime),
+        },
+        timing.learned,
+      ),
+      today,
+    );
+    const cue = awakeRoutine(timing.routineFor?.(today), times);
+    return !!cue?.strong && inRoutine(cue, start);
+  };
+  const [surahNowSteady, { fullQuran, completedHere }, tally, familiar] = await Promise.all([
     row ? quiet(readSteadySurahName(db, row.id, language), null) : null,
     khatmRead(),
     overview && settings && !result.event
@@ -263,6 +311,7 @@ export async function loadSessionEndCard(
           null,
         )
       : null,
+    quiet(familiarStart(), false),
   ]);
   const days = overview?.days ?? [];
   const month =
@@ -301,6 +350,7 @@ export async function loadSessionEndCard(
       now,
       language,
       address: address.form,
+      familiar,
       totals: totalsOf(row, result.durationMs),
       surahNowSteady,
       remaining: null,

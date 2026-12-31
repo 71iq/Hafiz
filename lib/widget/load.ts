@@ -10,7 +10,7 @@ import { monthGoalForSettings } from "@/lib/engagement/month";
 import { readEngagementLog, readPicks } from "@/lib/engagement/log";
 import type { DatedUse } from "@/lib/engagement/select";
 import { withLearnedTiming } from "@/lib/engagement/timing";
-import { readLearnedTiming } from "@/lib/engagement/timing-load";
+import { readPracticeTiming } from "@/lib/engagement/timing-load";
 import { addDays, deviceTimeZone, type LocalDate } from "@/lib/habit/dates";
 import { readHabitDays, readWirdTally } from "@/lib/habit/queries";
 import { calmEveningsOn, habitDayRulesOf, readHabitSettings } from "@/lib/habit/settings";
@@ -300,7 +300,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
   ]);
   const prayers = createPrayerTimesLookup(location);
   const studyStep = keptStep ?? null;
-  const [facts, tally, learned, page, memorizedCards] = await Promise.all([
+  const [facts, tally, { learned, routineFor }, page, memorizedCards] = await Promise.all([
     planFacts(db, { now, clock, wird, remediationDue, nextRemediation }),
     // Today's own progress toward the minimum, so the line says what is left (8.7 w.left).
     readWirdTally(db, { day: today, makeUp: false, settings: habitSettings }).catch((error: unknown) => {
@@ -308,7 +308,14 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
       return null;
     }),
     // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
-    readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile, hijriOffset: habitSettings.hijriOffset }),
+    readPracticeTiming(db, {
+      now,
+      clock,
+      prefs,
+      prayers,
+      profile: habitSettings.profile,
+      hijriOffset: habitSettings.hijriOffset,
+    }),
     readPageFacts(db, wird, language, { now, today }),
     // Only with a step to word: whether review exists for later dates (forecastStep).
     studyStep ? getMemorizedAyahCardCount(db).catch(() => 0) : 0,
@@ -336,6 +343,7 @@ export async function loadWidgetInput(db: AppDatabase, options: WidgetLoadOption
       },
       learned,
     ),
+    routineFor,
     timeZone: deviceTimeZone(now),
     habit: { days, ...habitDayRulesOf(habitSettings) },
     plan,

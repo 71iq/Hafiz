@@ -17,6 +17,7 @@ jest.mock("@/lib/settings/context", () => ({ FONT_SIZE_STEPS: [14, 16, 18, 20, 2
 const mockDb = {};
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDb }));
 jest.mock("@/lib/notifications/settings", () => ({
+  readLocalSetting: jest.fn(async () => null),
   readReminderPrefs: jest.fn(async () => jest.requireActual("@/lib/notifications/types").DEFAULT_REMINDER_PREFS),
   writeReminderPref: jest.fn(async () => {}),
 }));

@@ -26,7 +26,7 @@ object WidgetArt {
       "night" -> Ink(color("#FFF9ED"), color("#F2EAF7"), color("#FFC94D"))
       "midnight" -> Ink(color("#FFFAED"), color("#D6DBEA"), color("#FFC94D"))
       "sunrise" -> Ink(color("#32232F"), color("#44333C"), color("#9A3412"))
-      "radiant" -> Ink(color("#342B19"), color("#443723"), color("#9A3412"))
+      "radiant_high", "radiant_late", "radiant" -> Ink(color("#342B19"), color("#443723"), color("#9A3412"))
       "radiant_night" -> Ink(color("#FFF8E5"), color("#F4E6D1"), color("#FFC94D"))
       "milestone" -> Ink(color("#302317"), color("#44321F"), color("#9A3412"))
       "calm" -> Ink(color("#272D3A"), color("#373D49"), color("#9A3412"))
@@ -41,9 +41,21 @@ object WidgetArt {
    */
   fun nightScene(scene: String): String =
     when (scene) {
-      "radiant", "radiant_night", "milestone" -> "radiant_night"
+      "radiant", "radiant_high", "radiant_late", "radiant_night", "milestone" -> "radiant_night"
       "dusk", "midnight" -> scene
       else -> "night"
+    }
+
+  // Artwork only. Dim daylight uses the existing night ink and prop contrast.
+  fun darkImage(scene: String, wide: Boolean): Int =
+    when (scene) {
+      "dawn", "dawn_rose" -> if (wide) R.drawable.hafiz_widget_scene_dim_dawn_wide else R.drawable.hafiz_widget_scene_dim_dawn_sq
+      "sunrise", "morning" -> if (wide) R.drawable.hafiz_widget_scene_dim_morning_wide else R.drawable.hafiz_widget_scene_dim_morning_sq
+      "day" -> if (wide) R.drawable.hafiz_widget_scene_dim_day_wide else R.drawable.hafiz_widget_scene_dim_day_sq
+      "golden" -> if (wide) R.drawable.hafiz_widget_scene_dim_golden_wide else R.drawable.hafiz_widget_scene_dim_golden_sq
+      "radiant_high" -> if (wide) R.drawable.hafiz_widget_scene_dim_radiant_high_wide else R.drawable.hafiz_widget_scene_dim_radiant_high_sq
+      "radiant_late" -> if (wide) R.drawable.hafiz_widget_scene_dim_radiant_late_wide else R.drawable.hafiz_widget_scene_dim_radiant_late_sq
+      else -> scene(nightScene(scene), wide)
     }
 
   fun scene(scene: String, wide: Boolean): Int =
@@ -55,6 +67,8 @@ object WidgetArt {
       "night" -> if (wide) R.drawable.hafiz_widget_scene_night_wide else R.drawable.hafiz_widget_scene_night_sq
       "midnight" -> if (wide) R.drawable.hafiz_widget_scene_midnight_wide else R.drawable.hafiz_widget_scene_midnight_sq
       "sunrise" -> if (wide) R.drawable.hafiz_widget_scene_sunrise_wide else R.drawable.hafiz_widget_scene_sunrise_sq
+      "radiant_high" -> if (wide) R.drawable.hafiz_widget_scene_radiant_high_wide else R.drawable.hafiz_widget_scene_radiant_high_sq
+      "radiant_late" -> if (wide) R.drawable.hafiz_widget_scene_radiant_late_wide else R.drawable.hafiz_widget_scene_radiant_late_sq
       "radiant" -> if (wide) R.drawable.hafiz_widget_scene_radiant_wide else R.drawable.hafiz_widget_scene_radiant_sq
       "radiant_night" -> if (wide) R.drawable.hafiz_widget_scene_radiant_night_wide else R.drawable.hafiz_widget_scene_radiant_night_sq
       "milestone" -> if (wide) R.drawable.hafiz_widget_scene_milestone_wide else R.drawable.hafiz_widget_scene_milestone_sq

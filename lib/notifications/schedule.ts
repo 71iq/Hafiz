@@ -897,16 +897,20 @@ export async function previewReminders(
   const learnedTimes = engagementTimes(clockInput, today);
   // A failed listing falls back to the plan, as before.
   const scheduled = reminderPlatform.supportsScheduling ? await reminderPlatform.listScheduled().catch(() => []) : [];
+  const next = nextReminder(plan.slots, scheduled, now, plan.skipped);
+  // A reminder about to fire keeps its old time. Both labels must describe that same alarm.
+  const actualMain = next?.type === "wird_reminder" && next.localDate === today
+    ? next.at
+    : input.flexible ? null : learnedTimes.anchorAt;
   return {
-    next: nextReminder(plan.slots, scheduled, now, plan.skipped),
+    next,
     prayerTimesSet: times.prayerTimesSet,
     bedtimeMinutes: input.clock.minutesOf(learnedTimes.bedtimeAt),
     sleepMinutes: input.clock.minutesOf(learnedTimes.sleepAt),
     chosenSleepMinutes: clockInput.sleepMinutes,
     nightPlan: clockInput.nightSitterStartMinutes !== null && clockInput.nightSitterStartMinutes !== undefined,
     learnedOffset: context.learned.learnedOffset,
-    learnedAnchorAt:
-      learnedTimes.anchorAt.getTime() !== times.anchorAt.getTime() && !times.ramadanAnchor ? learnedTimes.anchorAt : null,
+    learnedAnchorAt: actualMain && +actualMain !== +times.anchorAt && !times.ramadanAnchor ? actualMain : null,
     fadeAt: learnedTimes.fallbackAt,
   };
 }

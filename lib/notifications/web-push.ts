@@ -139,6 +139,8 @@ export function isStakeLine(templateId: string): boolean {
 export function webPushPlannerInput(input: PlannerInput): PlannerInput {
   return {
     ...input,
+    routineFor: undefined,
+    flexible: false,
     zaytTalks: false,
     showStreak: false,
     remindLater: null,

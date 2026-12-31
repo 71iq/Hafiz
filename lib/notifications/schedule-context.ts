@@ -9,7 +9,7 @@ import { readUserSetting } from "@/lib/database/setting-reads";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { sleepMinutesFor } from "@/lib/engagement/clock";
 import { learnedTimingInput, type LearnedTiming } from "@/lib/engagement/timing";
-import { readLearnedTiming } from "@/lib/engagement/timing-load";
+import { readPracticeTiming } from "@/lib/engagement/timing-load";
 import { pickShownAt, readLineSalt, readPicks, storePick } from "@/lib/engagement/log";
 import { SUCCESS_WINDOW_DAYS } from "@/lib/engagement/select";
 import { readHabitDays } from "@/lib/habit/queries";
@@ -356,25 +356,34 @@ export async function loadReminderContext(
   const prayers = createPrayerTimesLookup(location);
   // 6.9, 3.17: the stored link pull. A day already kept drops the buddy cue and the cheer.
   const keptToday = days.some((day) => day.localDate === today && day.status !== "paused");
-  const [surahNames, backoffRows, lines, learned, ownDayStarts, ramadanPlan, links] = await Promise.all([
-    readSurahNames(db, [...due.map((item) => item.surah), ...[...duePages.values()].map((item) => item.surah)]),
-    readBackoffRows(db, tallyFrom),
-    readLineMemory(db, now, today, lang),
-    // 3.8: the learned anchor shift, V, F and the night plan's R, as Home and the widget read them.
-    readLearnedTiming(db, { now, clock, prefs, prayers, profile: habitSettings.profile, hijriOffset: habitSettings.hijriOffset }),
-    // 2.3 F: only a session for today's wird stops today's fallback cue, not a make-up for yesterday.
-    readOwnDaySessionStartsSince(db, clock.at(today, 0)),
-    // 6.8: the Shawwal step-down goes to users with a Ramadan plan.
-    readRamadanPlan(db).catch(() => null),
-    readLinkSurfaces(db, {
-      child: habitSettings.profile === "child",
-      keptToday,
-      now,
-      dateOf: (at) => clock.dateOf(at),
-      // GR1-03: a lapse or the return week holds the buddy evening and the contingent cheer back.
-      ...linkReadFacts(days, today, (date) => isRestDay(habitSettings.restWeekdays, date)),
-    }).catch(() => NO_LINKS),
-  ]);
+  const [surahNames, backoffRows, lines, { learned, routineFor, flexible }, ownDayStarts, ramadanPlan, links] =
+    await Promise.all([
+      readSurahNames(db, [...due.map((item) => item.surah), ...[...duePages.values()].map((item) => item.surah)]),
+      readBackoffRows(db, tallyFrom),
+      readLineMemory(db, now, today, lang),
+      // 3.8: the learned anchor shift, V, F and the night plan's R, as Home and the widget read them.
+      readPracticeTiming(db, {
+        now,
+        clock,
+        prefs,
+        prayers,
+        plannedCues,
+        profile: habitSettings.profile,
+        hijriOffset: habitSettings.hijriOffset,
+      }),
+      // 2.3 F: only a session for today's wird stops today's fallback cue, not a make-up for yesterday.
+      readOwnDaySessionStartsSince(db, clock.at(today, 0)),
+      // 6.8: the Shawwal step-down goes to users with a Ramadan plan.
+      readRamadanPlan(db).catch(() => null),
+      readLinkSurfaces(db, {
+        child: habitSettings.profile === "child",
+        keptToday,
+        now,
+        dateOf: (at) => clock.dateOf(at),
+        // GR1-03: a lapse or the return week holds the buddy evening and the contingent cheer back.
+        ...linkReadFacts(days, today, (date) => isRestDay(habitSettings.restWeekdays, date)),
+      }).catch(() => NO_LINKS),
+    ]);
   const facts = (date: LocalDate): ReminderFactValues => {
     // A page plan names the page its review starts on, with that page's surah and the day's count.
     const page = duePages.get(date);
@@ -475,6 +484,13 @@ export async function loadReminderContext(
     multiDevice: isMultiDevice(beats, keyId, today),
     standby,
     ...learnedTimingInput(learned, clock),
+    routineFor: habitSettings.elsewhere !== null ? undefined : routineFor,
+    flexible: Platform.OS !== "web" && flexible,
+    pendingMain: new Map(
+      log
+        .filter((row) => row.type === "wird_reminder" && row.cancelled_at === null && !row.delivered_at && row.os_id)
+        .map((row) => [row.local_date, Date.parse(row.scheduled_for)]),
+    ),
     // 2.3 F: today's fallback evening cue is sent only while no session has started today.
     sessionStartedToday: ownDayStarts.some((start) => clock.dateOf(new Date(start)) === today),
     // 2.5.1 month evening: the ring the Home card shows, from the same settings.

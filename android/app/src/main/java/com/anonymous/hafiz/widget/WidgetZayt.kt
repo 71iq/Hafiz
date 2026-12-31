@@ -100,6 +100,8 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
       when (pose) {
         "bashful" -> return BASHFUL
         "balance" -> return BALANCE
+        "open" -> return WARM_WAVE
+        "glow" -> return GLOW
         "hopeful" -> return IDLE
         "curious" -> return IDLE_WAVE
         "sleepy" -> return REST
@@ -125,8 +127,7 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
           else -> EAGER
         }
         "steady" -> when (pose) {
-          "wave", "open" -> WARM_WAVE
-          "glow" -> GLOW
+          "wave" -> WARM_WAVE
           else -> WARM
         }
         "rest" -> REST

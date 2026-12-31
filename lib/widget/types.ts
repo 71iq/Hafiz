@@ -22,8 +22,9 @@ export const WIDGET_MAX_INSTANT = 4_102_444_800_000;
  * It never falls, because lifetime never decreases.
  */
 export const WIDGET_MAX_TIER = 8;
-/** Entries a day may hold after dedupe (engagement 4.3). */
-export const WIDGET_MAX_DAY_ENTRIES = 8;
+/** Reserve up to eight per forecast date. Nearer dates can borrow spare capacity. */
+export const WIDGET_FORECAST_ENTRIES = 8;
+export const WIDGET_MAX_DAY_ENTRIES = WIDGET_MAX_ENTRIES - (WIDGET_HORIZON_DAYS - 1) * WIDGET_FORECAST_ENTRIES;
 
 export const WIDGET_STATES = [
   "begin",
@@ -53,6 +54,8 @@ export const WIDGET_SCENES = [
   "midnight",
   "sunrise",
   "radiant",
+  "radiant_high",
+  "radiant_late",
   "radiant_night",
   "milestone",
   "calm",

@@ -5,7 +5,7 @@ import { StudySection, SummarySection } from "@/components/habit/RhythmReports";
 import type { AppDatabase } from "@/lib/database/types";
 import { renderCopy } from "@/lib/engagement/copy";
 import { loadRhythm, type Rhythm } from "@/lib/engagement/rhythm";
-import type { UIStrings } from "@/lib/i18n/strings";
+import { strings, type UIStrings } from "@/lib/i18n/strings";
 import { formatClockMinutesForDisplay } from "@/lib/notifications/clock";
 import { prayerLabel } from "@/lib/notifications/templates";
 import { manropeStyle } from "@/lib/ui/direction";
@@ -13,6 +13,7 @@ import { useAsyncValue } from "@/lib/ui/use-async-load";
 
 type Props = {
   open: boolean;
+  readOnly?: boolean;
   onClose: () => void;
   db: AppDatabase;
   language: "en" | "ar";
@@ -33,6 +34,12 @@ export function rhythmLines(rhythm: Rhythm, language: "en" | "ar"): string[] {
             { time: formatClockMinutesForDisplay(rhythm.usualStart.minutes, language) },
             options,
           ),
+    rhythm.practiceMinute !== undefined
+      ? strings[language].routinePattern.replace(
+          "{{time}}",
+          formatClockMinutesForDisplay(rhythm.practiceMinute, language),
+        )
+      : null,
     // 8.0 reads `total` as a page amount, so the bank line counts reminders with {{count}}.
     rhythm.reminders.total > 0
       ? renderCopy("rh.reminders", { n: rhythm.reminders.followed, count: rhythm.reminders.total }, options)
@@ -52,7 +59,7 @@ export function rhythmLines(rhythm: Rhythm, language: "en" | "ar"): string[] {
  * opens. No comparison with others and no score. Below them, the opt-in summary (9.5) and, on Android,
  * the study (9.4).
  */
-export function RhythmSheet({ open, onClose, db, language, s }: Props) {
+export function RhythmSheet({ open, onClose, db, language, s, readOnly }: Props) {
   const dir = language === "ar" ? "rtl" : "ltr";
   const rhythm = useAsyncValue<Rhythm | null>(
     open ? language : null,
@@ -78,8 +85,8 @@ export function RhythmSheet({ open, onClose, db, language, s }: Props) {
           <View style={{ minHeight: 120 }} accessibilityElementsHidden />
         )}
         {/* 9.5 and 9.4: only what the person chooses to send, after reading it. */}
-        {open ? <SummarySection db={db} language={language} s={s} /> : null}
-        {open ? <StudySection db={db} language={language} s={s} /> : null}
+        {open && !readOnly ? <SummarySection db={db} language={language} s={s} /> : null}
+        {open && !readOnly ? <StudySection db={db} language={language} s={s} /> : null}
       </OverlayBody>
     </ResponsiveSheet>
   );

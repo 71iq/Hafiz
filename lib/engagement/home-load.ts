@@ -1,3 +1,4 @@
+import { awakeRoutine, type RoutineWindow } from "@/lib/engagement/routine";
 /**
  * Engagement spec v4, 8.3: what the Home streak card reads beyond the habit overview. The 2.3 clock
  * (reminder anchor, prayer times, sleep time), the evening kind the reminder plan stored for today
@@ -24,7 +25,7 @@ import type { DatedUse } from "@/lib/engagement/select";
 import { describe, engagementPrefsOf, type DescribeInput, type EngagementView } from "@/lib/engagement/describe";
 import { describeStep, type PlanUnit, type StepAmount } from "@/lib/engagement/step";
 import { withLearnedTiming } from "@/lib/engagement/timing";
-import { readLearnedTiming } from "@/lib/engagement/timing-load";
+import { readPracticeTiming } from "@/lib/engagement/timing-load";
 import { expressionBoundaries } from "@/lib/engagement/deadline";
 import { WIDGET_DEVICE_KEYS } from "@/lib/widget/settings";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
@@ -93,6 +94,7 @@ const finishSchema = z.object({
 });
 
 export type HomeCardContext = Readonly<{
+  routine?: RoutineWindow | null;
   clockInput: EngagementClockInput;
   prefs: ReminderPrefs;
   /** A hidden deadline on this device also suppresses the matching Home expression. */
@@ -164,7 +166,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
   const ramadanPlan = parseRamadanPlan(settingsMap.get(RAMADAN_PLAN_KEY));
   const prayers = createPrayerTimesLookup(location);
   // 3.8: the learned reminder time, V, F and the night plan's R, as the reminder plan reads them.
-  const learned = await readLearnedTiming(db, {
+  const { learned, routineFor } = await readPracticeTiming(db, {
     now: new Date(),
     prefs,
     prayers,
@@ -187,6 +189,7 @@ export async function loadHomeCardContext(db: AppDatabase, overview: HabitOvervi
   const todaySpeech: Record<string, string> = {};
   for (const pick of picks) if (pick.localDate === today && pick.slot && pick.key) todaySpeech[pick.slot] = pick.key;
   return {
+    routine: pendingLater?.local_date === today || overview.settings.elsewhere !== null ? null : routineFor?.(today),
     clockInput: withLearnedTiming(
       {
         clock: deviceClock,
@@ -295,13 +298,20 @@ export const homeMonthGoal = monthGoalForSettings;
  * without V) for home.near on a milestone evening, the make-up cutoff and its stake windows, and midnight. Null when none is left before midnight.
  */
 export function homeNextChange(
-  input: Readonly<{ now: Date; times: EngagementTimes; eagerStartsAt: Date; clock?: DayClock }>,
+  input: Readonly<{
+    now: Date;
+    times: EngagementTimes;
+    eagerStartsAt: Date;
+    routine?: RoutineWindow | null;
+    clock?: DayClock;
+  }>,
 ): Date | null {
   const { now, times } = input;
   const clock = input.clock ?? deviceClock;
   const at = (minutes: number) => clock.at(times.date, minutes).getTime();
   const hour = 3_600_000;
   const candidates = [
+    ...(input.routine ? [+input.routine.from, +input.routine.until] : []),
     at(4 * 60),
     at(12 * 60),
     at(17 * 60),
@@ -393,6 +403,7 @@ export type HomeCardBuild = Readonly<{
 }>;
 
 export type HomeCard = Readonly<{
+  routine?: RoutineWindow | null;
   view: EngagementView;
   model: HomeCardModel;
   times: EngagementTimes;
@@ -503,7 +514,9 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
           },
         )
       : null;
+  const routine = awakeRoutine(context.routine, times);
   const model = homeCardModel({
+    routine,
     view,
     snapshot,
     days,
@@ -550,7 +563,7 @@ export function buildHomeCard(input: HomeCardBuild): HomeCard {
     stepPending: input.step === null,
     quietCounts: !!moment?.card || input.momentOnScreen === true,
   });
-  return { view, model: { ...model, moment }, times, lifecycle };
+  return { view, model: { ...model, moment }, times, lifecycle, routine };
 }
 
 /** 2.8.1: Home's Later runs in JS on the native apps; web hides it. */
