@@ -337,6 +337,8 @@ export async function pruneEngagementLog(db: DatabaseExecutor, now: Date = new D
  */
 // WP-23: the study membership stays until the person leaves the study, which also deletes the
 // server's rows; clearing it here would orphan them. The summary date keeps the 30-day spacing.
+// A privacy choice is not history. Clearing observations must not enable learning.
+export const ROUTINE_OFF_KEY = "device_engagement_routine_off";
 const KEPT_DEVICE_ENGAGEMENT_KEYS: ReadonlySet<string> = new Set([
   ENGAGEMENT_ADDRESS_KEY,
   STUDY_KEY,
@@ -344,6 +346,7 @@ const KEPT_DEVICE_ENGAGEMENT_KEYS: ReadonlySet<string> = new Set([
   STUDY_PENDING_KEY,
   STUDY_FORMS_KEY,
   SUMMARY_SENT_KEY,
+  ROUTINE_OFF_KEY,
 ]);
 export const DEVICE_ENGAGEMENT_PREFIX = "device_engagement_";
 

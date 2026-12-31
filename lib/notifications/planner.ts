@@ -1,9 +1,5 @@
-import {
-  engagementTimes,
-  eveningCueAt,
-  type EngagementProfile,
-  type EngagementTimes,
-} from "@/lib/engagement/clock";
+import { awakeRoutine, inRoutine } from "@/lib/engagement/routine";
+import { engagementTimes, eveningCueAt, type EngagementProfile, type EngagementTimes } from "@/lib/engagement/clock";
 import { realDeadline, stakeLine, type RealDeadline } from "@/lib/engagement/deadline";
 import { comebackStep, weeklyFallbackOn } from "@/lib/engagement/comeback";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
@@ -33,6 +29,8 @@ import type { HabitDay } from "@/lib/habit/types";
 import { toDayMap } from "@/lib/habit/streak";
 import {
   buildDayTimes,
+  isQuietAt,
+  resolveAnchorAt,
   makeUpCutoff,
   reviewFitsDay,
   type DayTimesInput,
@@ -142,7 +140,42 @@ const SEASON_STATES: Readonly<Record<Season, readonly LifecycleState[]>> = {
  * Spec 3. Plans every reminder for the next 14 local days from habit state, preferences and what
  * already fired. Pure: the platform adapter schedules the result.
  */
+// Try moving only the ordinary main sitting. A second pure pass lets the real planner
+// veto collisions, caps, protected copy, prayer exceptions and changes to other slots.
 export function planNotifications(input: PlannerInput): PlanResult {
+  if (
+    !input.flexible ||
+    !input.routineFor ||
+    input.profile === "child" ||
+    input.random ||
+    input.standby === "restricted"
+  )
+    return buildPlan(input);
+  const proposals = new Map<LocalDate, Date>();
+  const baseline = buildPlan(input, undefined, proposals);
+  if (!proposals.size) return baseline;
+  const trial = buildPlan(input, proposals);
+  const signature = (plan: PlanResult) =>
+    plan.slots.map((slot) => {
+      if (
+        slot.type !== "wird_reminder" ||
+        !proposals.has(slot.localDate) ||
+        slot.cheer ||
+        slot.intention ||
+        templateById(slot.templateId)?.family !== "wird"
+      )
+        return slot;
+      return [slot.type, slot.localDate, slot.route, slot.largeIcon, slot.sensitive];
+    });
+  if (JSON.stringify(signature(baseline)) !== JSON.stringify(signature(trial))) return baseline;
+  return trial;
+}
+
+function buildPlan(
+  input: PlannerInput,
+  moves?: ReadonlyMap<LocalDate, Date>,
+  proposals?: Map<LocalDate, Date>,
+): PlanResult {
   const { now, clock, prefs } = input;
   if (!prefs.enabled) return { slots: [], skipped: [], evenings: [], cheerPlaced: false, lifecycle: null };
   const today = clock.dateOf(now);
@@ -482,7 +515,7 @@ export function planNotifications(input: PlannerInput): PlanResult {
         Candidate,
         "localDate" | "times" | "at" | "route" | "priority" | "exemptQuiet" | "bucket" | "morning"
       > &
-        Partial<Pick<Candidate, "route" | "priority">>,
+        Partial<Pick<Candidate, "route" | "priority" | "at">>,
     ) =>
       add({
         at: times.anchorAt,
@@ -615,8 +648,45 @@ export function planNotifications(input: PlannerInput): PlanResult {
           const morningLine = morningLineOf(lifecycle, morningFacts);
           const vars: TemplateVars = { ...wirdVars, ...morningLine.vars };
           const usable = hasTemplate("wird_reminder", morningLine.family, slotVars(vars, times.anchorAt, true));
+          const ordinary =
+            headline.kind === "at_risk" &&
+            morningLine.family === "wird" &&
+            !input.plannedCues?.has(date) &&
+            !times.ramadanAnchor &&
+            input.remindLater?.local_date !== date &&
+            !input.cheer &&
+            !input.buddy &&
+            !(input.calmEveningsOn?.(date) ?? input.calmEvenings) &&
+            input.nightSitterStartMinutes == null &&
+            !input.eveningOnlyPlan &&
+            !input.fadeUsualStart;
+          const routine = ordinary ? awakeRoutine(input.routineFor?.(date), day) : null;
+          let at = times.anchorAt;
+          if (routine?.strong && input.flexible && !input.random && input.standby !== "restricted") {
+            const chosen = resolveAnchorAt(clockInput, date, prefs.anchor);
+            const next = clock.at(date, 5 * Math.round((clock.minutesOf(routine.center) - 10) / 5));
+            if (
+              +next >= +chosen &&
+              +next <= +chosen + 90 * MINUTE &&
+              Math.abs(+next - +at) >= 10 * MINUTE &&
+              +next <= +day.sleepDayAt - 30 * MINUTE &&
+              !isQuietAt(times, next) &&
+              inRoutine(routine, next) &&
+              (!times.reviewAt || next < times.reviewAt) &&
+              next > now &&
+              project(date, next).snapshot.headline.kind === "at_risk"
+            ) {
+              // A replan after the original time may retain the OS slot but cannot create a late alert.
+              if (at <= now && input.pendingMain?.get(date) === +next) at = next;
+              else if (at > now) {
+                proposals?.set(date, next);
+                at = moves?.get(date) ?? at;
+              }
+            }
+          }
           morningCandidate({
             type: "wird_reminder",
+            at,
             family: usable ? morningLine.family : "wird",
             vars: usable ? vars : wirdVars,
             backoff: true,
@@ -920,7 +990,18 @@ export function planNotifications(input: PlannerInput): PlanResult {
   const slots: PlannedSlot[] = [];
   for (const candidate of accepted.sort((a, b) => a.at.getTime() - b.at.getTime())) {
     const vars = stepVarsAt(candidate);
+    const familiar =
+      candidate.family === "wird" &&
+      !input.plannedCues?.has(candidate.localDate) &&
+      !child &&
+      !input.remindLater &&
+      !input.calmEvenings &&
+      inRoutine(
+        awakeRoutine(input.routineFor?.(candidate.localDate), engagementFor(candidate.localDate)),
+        candidate.at,
+      );
     const template = chooseTemplate({
+      familiar,
       type: candidate.type,
       family: candidate.family,
       at: candidate.at,

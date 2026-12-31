@@ -1,3 +1,4 @@
+import { awakeRoutine, type RoutineFor } from "@/lib/engagement/routine";
 import {
   engagementTimes,
   type EngagementClockInput,
@@ -18,6 +19,7 @@ import { createHabitProjector, type HabitProjectionInput } from "@/lib/notificat
 import type { PrayerName } from "@/lib/prayer/times";
 import {
   describeWidgetEntry,
+  GROVE_MINUTES,
   widgetPickId,
   WIDGET_NIGHT_MINUTES,
   type WidgetCopyInput,
@@ -31,6 +33,7 @@ import type { WidgetAppearance } from "@/lib/widget/palette";
 import { utf8Length } from "@/lib/widget/schema";
 import {
   WIDGET_HORIZON_DAYS,
+  WIDGET_FORECAST_ENTRIES,
   WIDGET_MAX_BYTES,
   WIDGET_MAX_DAY_ENTRIES,
   WIDGET_MAX_ENTRIES,
@@ -48,6 +51,7 @@ const HOUR = 60 * MINUTE;
 export const WIDGET_NOTIFICATION_CLEARANCE_MS = 10 * MINUTE;
 
 export type WidgetBuildInput = Readonly<{
+  routineFor?: RoutineFor;
   now: Date;
   /** The 2.3 clock: the habit zone, prayer times, the reminder anchors and R. */
   clockInput: EngagementClockInput;
@@ -163,8 +167,7 @@ function minus(at: Date, ms: number): number {
 
 /**
  * Engagement 4.3: the instants a date's entry can change. Hard points (midnight, the make-up cutoff
- * C) keep their time, because the day or the make-up ends there. Soft points (W, A, noon, C − 4/3/2 h,
- * C − 1 h, R_day − 5/4/2 h, the eager start, V, 20:00, R_day − 1 h, R_day and Friday Maghrib) change the
+ * C, deadline faces and bedtime) keep their time. Soft reminder points change the
  * level, the sky or a note, so each may move onto a notification within 10 minutes. No point counts
  * hours (D-60).
  */
@@ -179,15 +182,13 @@ function changePoints(
     times.wokeAt.getTime(),
     times.anchorAt.getTime(),
     noon.getTime(),
-    ...expressionBoundaries(times),
     minus(times.cutoffToday, 3 * HOUR),
     minus(rday, 5 * HOUR),
     eagerStartOf(times, "streakStake").getTime(),
-    rday.getTime(),
   ];
   if (times.eveningAt) soft.push(times.eveningAt.getTime());
   if (friday) soft.push(maghrib.getTime());
-  return { hard: [times.cutoffToday.getTime()], soft };
+  return { hard: [times.cutoffToday.getTime(), ...expressionBoundaries(times), times.sleepDayAt.getTime()], soft };
 }
 
 /** An entry boundary: when it starts, and the instant whose state it shows. */
@@ -214,7 +215,7 @@ function clearNotifications(at: number, notifications: readonly number[], hard: 
  * Engagement 4: the next 7 local days for a person who does nothing more, as entries that start at
  * each instant the widget can change (changePoints, plus the plan's next due review and the Later
  * reminder). lib/habit's projection applies every streak rule, lib/engagement the facts, the evening
- * kind and the real deadline; this only words the result. At most 8 entries a day, 64 in all and
+ * kind and the real deadline; this only words the result. Up to 16 entries per date, 64 in all and
  * 65,536 bytes: a timeline that would exceed them ends at the start of the first day that does, and
  * the next publish extends it. Pure. Returns the timeline and the line picks it used (D-10).
  */
@@ -240,6 +241,8 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   };
   const maghribOf = (date: LocalDate): Date | null => clockInput.prayers(date)?.maghrib ?? null;
 
+  const routines = new Map<LocalDate, ReturnType<typeof awakeRoutine>>();
+  const appearancePoints = new Set<number>();
   const hardPoints: number[] = [nowMs];
   const softPoints: number[] = [];
   for (let offset = 0; offset < WIDGET_HORIZON_DAYS; offset += 1) {
@@ -249,6 +252,12 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     const maghrib = maghribOf(date) ?? clock.at(date, KAHF_FALLBACK_END);
     const { hard, soft } = changePoints(times, clock.at(date, 12 * 60), friday, maghrib);
     hardPoints.push(clock.at(date, 0).getTime(), ...hard);
+    if (input.showZayt) {
+      const routine = awakeRoutine(input.routineFor?.(date), times);
+      routines.set(date, routine);
+      for (const minute of GROVE_MINUTES) appearancePoints.add(+clock.at(date, minute));
+      if (routine) hardPoints.push(+routine.from, +routine.until);
+    }
     softPoints.push(...soft, clock.at(date, WIDGET_NIGHT_MINUTES).getTime());
   }
   // Review due later today and a waiting Later reminder change the entry at their own time.
@@ -259,6 +268,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     if (startsAt < nowMs || startsAt >= horizonEnd) return;
     byStart.set(startsAt, Math.max(byStart.get(startsAt) ?? startsAt, evalAt));
   };
+  for (const at of appearancePoints) addPoint({ startsAt: at, evalAt: at });
   for (const at of hardPoints) addPoint({ startsAt: at, evalAt: at });
   for (const at of softPoints) addPoint(clearNotifications(at, notifications, hardPoints));
   // Boundaries in order of their start; a point moved earlier keeps the ones after it from showing
@@ -404,7 +414,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   for (const { startsAt, evalAt } of points) {
     const at = new Date(evalAt);
     const date = clock.dateOf(new Date(startsAt));
-    const { content, pick } = describeWidgetEntry(momentAt(at), at, copyInput);
+    const { content, pick } = describeWidgetEntry(momentAt(at), at, { ...copyInput, routine: routines.get(date) });
     if (pick) {
       const id = widgetPickId(date, pick.slot);
       if (!buildPicks.has(id)) buildPicks.set(id, pick.key);
@@ -417,7 +427,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     built.push({ startsAt, date, content, pick: pick ? { date, ...pick } : null });
   }
 
-  // 4.3 budget: a day over 8 entries first drops the changes nobody sees at a glance (the sky,
+  // A day over budget first drops the changes nobody sees at a glance (the sky,
   // Zayt's still, the spoken note), each held until the day's next kept change.
   const compact: Built[] = [];
   const byDay = new Map<LocalDate, Built[]>();
@@ -430,15 +440,27 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     }
     group.push(item);
   }
-  for (const day of byDay.values()) {
-    // Prefer to drop a sky-only change before a deadline face. Never displace the actual
-    // cutoff, an action or a change in what the widget says to make room for an expression.
+  // Give every date enough room for its actions, claims, deadline changes and
+  // both edges of an invitation. Spend spare capacity on the nearest dates first.
+  const fixed = new Set(hardPoints);
+  const optional = (day: Built[], i: number) =>
+    i > 0 && !fixed.has(day[i].startsAt) && onlyCosmetic(day[i - 1].content, day[i].content);
+  const reserved = new Map<LocalDate, number>();
+  let spare = WIDGET_MAX_ENTRIES;
+  for (const [date, day] of byDay) {
+    const needed = day.filter((_, i) => !optional(day, i)).length;
+    const count = Math.min(day.length, Math.max(WIDGET_FORECAST_ENTRIES, needed));
+    reserved.set(date, count);
+    spare -= count;
+  }
+  for (const [date, day] of byDay) {
+    const count = reserved.get(date)!;
+    const budget = Math.min(WIDGET_MAX_DAY_ENTRIES, day.length, count + Math.max(0, spare));
+    spare -= budget - count;
     for (const keepFaces of [true, false]) {
-      for (let index = day.length - 1; day.length > WIDGET_MAX_DAY_ENTRIES && index > 0; index -= 1) {
-        const previous = day[index - 1].content;
-        const current = day[index].content;
-        if (keepFaces && previous.pose !== current.pose) continue;
-        if (onlyCosmetic(previous, current)) day.splice(index, 1);
+      for (let i = day.length - 1; i > 0 && day.length > budget; i--) {
+        if (!optional(day, i) || (keepFaces && day[i - 1].content.pose !== day[i].content.pose)) continue;
+        day.splice(i, 1);
       }
     }
     for (let i = 0; i < day.length; i += 1) {

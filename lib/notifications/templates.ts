@@ -721,6 +721,7 @@ export function statsByTemplateKey(stats: TemplateStats | undefined): Map<string
  * date and slot by the caller. Returns null when no template of the family has what it needs.
  */
 export function chooseTemplate(input: {
+  familiar?: boolean;
   type: NotificationType;
   family?: TemplateFamily;
   at: Date;
@@ -751,10 +752,18 @@ export function chooseTemplate(input: {
       at: use.at.getTime(),
     }));
   const stats = input.precomputedStats ?? statsByTemplateKey(input.stats);
+  const actions = input.familiar
+    ? pool.filter(
+        (item) =>
+          item.needs.includes("step") &&
+          !item.stakeStreak &&
+          !history.some((h) => h.key === item.key && +at - h.at < 10 * 86400000),
+      )
+    : [];
   const familyName = input.family ?? TYPE_FAMILY[input.type];
   const familyKeys = familyKeySet(familyName);
   return selectLine({
-    candidates: pool,
+    candidates: actions.length ? actions : pool,
     keyOf: (template) => template.key,
     at,
     history,

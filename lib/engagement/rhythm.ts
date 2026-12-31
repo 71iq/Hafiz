@@ -1,3 +1,5 @@
+import { readReminderPrefs } from "@/lib/notifications/settings";
+import { readPracticeTiming } from "@/lib/engagement/timing-load";
 import type { DatabaseExecutor } from "@/lib/database/types";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
 import { readCelebrated, readHabitSettings } from "@/lib/habit/settings";
@@ -16,6 +18,7 @@ import { createPrayerTimesLookup, PRAYERS, type DayPrayerTimes, type PrayerName 
 export type UsualStart = Readonly<{ kind: "prayer"; prayer: PrayerName } | { kind: "clock"; minutes: number }>;
 
 export type Rhythm = Readonly<{
+  practiceMinute?: number;
   /** rh.kept: wird days in the 30 days through today. */
   kept: number;
   /** rh.time, or null with fewer than 3 wird days that began in the last 28. */
@@ -117,10 +120,28 @@ export async function loadRhythm(
   });
   const celebrated = await readCelebrated(db);
   const today = clock.dateOf(now);
+  const prayers = createPrayerTimesLookup(location);
+  const suggestion =
+    settings.profile === "child"
+      ? null
+      : await readReminderPrefs(db)
+          .then((prefs) =>
+            readPracticeTiming(db, {
+              clock,
+              now,
+              prefs,
+              prayers,
+              profile: settings.profile,
+              hijriOffset: settings.hijriOffset,
+            }),
+          )
+          .then((timing) => timing.routineFor?.(today))
+          .catch(() => null);
   const months = monthsMetOf({ days: inputs.days, today, celebrated, settings, language });
   const shown = months.ids.size > 0 || (months.percent !== null && months.ended > 0);
   return {
-    ...rhythmOf(inputs, createPrayerTimesLookup(location)),
+    ...rhythmOf(inputs, prayers),
+    ...(suggestion?.strong ? { practiceMinute: clock.minutesOf(suggestion.center) } : {}),
     monthsMet: shown ? months.ids.size : null,
     monthsPercent: shown ? months.percent : null,
   };

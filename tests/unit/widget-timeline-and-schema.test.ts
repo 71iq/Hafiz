@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { addDays, type LocalDate } from "@/lib/habit/dates";
-import { WIDGET_POSE_SETS } from "@/lib/widget/copy";
+import { GROVE_MINUTES, WIDGET_POSE_SETS } from "@/lib/widget/copy";
 import { serializeWidgetTimeline, utf8Length, WidgetTimelineError, widgetTimelineSchema } from "@/lib/widget/schema";
 import {
   buildWidgetTimeline,
@@ -279,7 +279,14 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     }
     // The visual cutoff cannot bring a reminder, escalation or milestone countdown forward.
     const open = build(exampleInput());
-    expect(entryAt(open, at(D, 20))).toEqual(entryAt(open, at(D, 19, 59)));
+    const before = entryAt(open, at(D, 19, 59));
+    expect(entryAt(open, at(D, 20))).toMatchObject({
+      scene: "night",
+      line: before.line,
+      level: before.level,
+      flame: before.flame,
+      tap: before.tap,
+    });
   });
 
   it("enforces eager/last escalation rules, caps, rest at R_day, and grace-stake last hour", () => {
@@ -318,9 +325,19 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
   it("places only named change points, snaps soft points onto reminders, handles al-Kahf, Later, Later chip, and plan notes", () => {
     const namedTl = build({ days: days("done", "2026-11-11", "2026-11-22"), now: at(D, 0, 5) });
     const allowed = new Set(
-      [at(D, 0, 5), at(D, 6), at(D, 12), at(D, 12, 30), at(D, 18), at(D, 21), at(D, 22), at(D, 23), at(D, 9, 30), at(D, 11, 30)].map(
-        (i) => i.getTime(),
-      ),
+      [
+        ...GROVE_MINUTES.map((m) => CLOCK.at(D, m)),
+        at(D, 0, 5),
+        at(D, 6),
+        at(D, 12),
+        at(D, 12, 30),
+        at(D, 18),
+        at(D, 21),
+        at(D, 22),
+        at(D, 23),
+        at(D, 9, 30),
+        at(D, 11, 30),
+      ].map((i) => i.getTime()),
     );
     for (const entry of entriesOn(namedTl, D)) {
       if (entry.startsAt >= at(D, 0, 5).getTime()) {
@@ -333,15 +350,17 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     const notifications = [at(D, 17, 55), at(D, 21, 4), at(D, 21, 56), at(D, 23, 55), at(addDays(D, 1), 12, 35)].map((i) => i.getTime());
     const moved = build({ ...snapOpts, notificationTimes: notifications });
     const starts = moved.entries.map((e) => e.startsAt);
-    expect(starts).toEqual(expect.arrayContaining(notifications.slice(0, 3)));
+    // Decorative changes may align, but no reminder may advance or delay a real deadline face.
+    expect(starts).toEqual(expect.arrayContaining([notifications[0], +at(D, 21), +at(D, 22)]));
     expect(starts).not.toContain(at(D, 18).getTime());
-    expect(entryAt(moved, at(D, 21, 56))).toMatchObject({ level: "last" });
+    expect(entryAt(moved, at(D, 21, 56)).level).not.toBe("last");
     expect(entryAt(plain, at(D, 22))).toMatchObject({ level: "last" });
     expect(starts).toContain(at(addDays(D, 1), 0).getTime());
     for (const entry of moved.entries) {
       const near = notifications.filter((i) => i !== entry.startsAt && Math.abs(i - entry.startsAt) <= WIDGET_NOTIFICATION_CLEARANCE_MS);
       const hard =
         entry.startsAt === moved.generatedAt ||
+        [21 * 60, 22 * 60].includes(CLOCK.minutesOf(new Date(entry.startsAt))) ||
         CLOCK.minutesOf(new Date(entry.startsAt)) === 0 ||
         (entry.state === "open_day" && CLOCK.minutesOf(new Date(entry.startsAt)) === 12 * 60 + 30);
       expect([new Date(entry.startsAt).toISOString(), near.length === 0 || hard]).toEqual([new Date(entry.startsAt).toISOString(), true]);
@@ -541,5 +560,74 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     expect(textsOn(addDays(D, 2))).toContain(": 1 page");
 
     expect(entryAt(build({ days: days("done", "2026-05-08", "2026-11-22") }), at(D, 9)).note).toBe("199 wird days so far");
+  });
+});
+
+describe("the daily grove and the learned invitation", () => {
+  const options: WidgetOptions = {
+    now: at(D, 5),
+    anchor: { kind: "clock", minutes: 840 },
+    days: [
+      ...days("done", "2026-11-10", "2026-11-19"),
+      ...days("grace", "2026-11-20", "2026-11-21"),
+      ...days("done", "2026-11-22", "2026-11-22"),
+    ],
+  };
+  const routineFor = (date: LocalDate) => ({
+    from: at(date, 14, 30),
+    center: at(date, 15),
+    until: at(date, 15, 45),
+    strong: true,
+  });
+  it("separates the sky from a late anchor without displacing the actual warning, credit or action", () => {
+    const baseline = build(options);
+    const t = build({ ...options, routineFor, notificationTimes: [+at(D, 14, 25), +at(D, 15, 48)] });
+    const atHour = (h: number, m = 0) => entryAt(t, at(D, h, m));
+    expect([6, 7, 8, 11, 16, 18, 20, 21, 22].map((h) => atHour(h).scene)).toEqual([
+      "dawn",
+      "sunrise",
+      "morning",
+      "day",
+      "golden",
+      "dusk",
+      "night",
+      "night",
+      "midnight",
+    ]);
+    expect(atHour(14, 29).pose).not.toBe("hopeful");
+    expect(atHour(14, 30).pose).toBe("hopeful");
+    expect(atHour(15, 44).pose).toBe("hopeful");
+    expect(atHour(15, 45).pose).toBe(entryAt(baseline, at(D, 15, 45)).pose);
+    for (const m of [870, 893, 944, 945, 1140, 1260, 1320]) {
+      const instant = CLOCK.at(D, m);
+      const { count, flame, line, level, tap } = entryAt(baseline, instant);
+      expect(entryAt(t, instant)).toMatchObject({ count, flame, line, level, tap });
+    }
+    expect(t.expiresAt).toBe(baseline.expiresAt);
+    expect(entryAt(build({ ...options, routineFor, profile: "child" }), at(D, 15)).pose).not.toBe("hopeful");
+  });
+  it("keeps the gold celebration but moves the light as the day passes", () => {
+    const t = build({ days: days("done", "2026-11-03", D), now: at(D, 9) });
+    const moments = [9, 12, 16, 20].map(h => entryAt(t, at(D,h)));
+    expect(moments.map(e => e.scene)).toEqual(["radiant", "radiant_high", "radiant_late", "radiant_night"]);
+    expect(new Set(moments.map(e => e.flame))).toEqual(new Set(["lit"]));
+  });
+
+  it("changes again tomorrow with the app closed and a completed day behind it", () => {
+    const tomorrow = addDays(D, 1);
+    const t = build({ ...options, days: days("done", "2026-11-02", D), routineFor });
+    expect(entryAt(t, at(tomorrow, 8)).scene).toBe("morning");
+    expect(entryAt(t, at(tomorrow, 15)).pose).toBe("hopeful");
+    expect(entryAt(t, at(tomorrow, 15, 45)).pose).not.toBe("hopeful");
+    expect(entryAt(t, at(tomorrow, 16)).scene).toBe("golden");
+    expect(t.expiresAt).toBe(+at(addDays(D, 7), 0));
+  });
+  it("does not hide a morning cue behind an identical ordinary pose", () => {
+    const before = build(options);
+    const after = build({
+      ...options,
+      routineFor: (date) => ({ from: at(date, 8), center: at(date, 8, 30), until: at(date, 9, 15), strong: true }),
+    });
+    expect(entryAt(after, at(D, 8, 30)).pose).not.toBe(entryAt(before, at(D, 8, 30)).pose);
   });
 });

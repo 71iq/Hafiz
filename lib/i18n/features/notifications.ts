@@ -328,7 +328,7 @@ export const notificationsStrings = {
     notifTRetP2: "Your wird is ready today too: {{step}}.",
     // 8.2.17 cheers: a prefix, then the slot's own clause (3.17)
     "cheer.wave.prefix": "{{buddy}} sent a wave.",
-    "cheer.together.prefix": "From {{buddy}}: \"Done for today. Rooting for you.\"",
+    "cheer.together.prefix": 'From {{buddy}}: "Done for today. Rooting for you."',
     "cheer.cheer.prefix": "A cheer from {{buddy}}.",
     "clause.step": "Your step today: {{step}}.",
     "clause.grace": "Do {{step}} tonight to keep your grace day.",
@@ -364,6 +364,13 @@ export const notificationsStrings = {
     // Reminder settings
     notifSettingsTitle: "Reminders",
     notifPromptTitle: "A gentle daily reminder",
+    routinePattern: "Estimated start for today, based on up to 42 prior days: {{time}}",
+    routineUse: "Use my practice routine",
+    routineHint:
+      "Let recent practice on this device guide Zayt's invitations and responses. Your reminder settings still apply.",
+    routineMove: "Allow flexible reminder times",
+    routineMoveHint:
+      "On days with a clear pattern, your main reminder can move up to 90 minutes after your chosen time. No extra alerts.",
     notifMasterLabel: "Daily reminders",
     notifMasterHint: "Reminders are set on this device. Nothing is sent from a server.",
     notifPermissionOff: "Notifications are off for Hafiz on this device.",
@@ -398,7 +405,7 @@ export const notificationsStrings = {
     notifTypeWirdHint: "At your reminder time",
     notifTypeStreak: "Evening reminder",
     notifTypeStreakHint: "Only while today's wird is still open, with a streak of 2 days or more or in your first week",
-    notifTypeRemindLater: "\"Later\" button",
+    notifTypeRemindLater: '"Later" button',
     notifTypeRemindLaterHint: "Adds the button to wird reminders",
     notifTypeLate: "Bedtime reminder",
     notifTypeLateHint: "Optional. At {{time}}, only on days your streak has no grace day to cover it, at most twice a week",
@@ -830,6 +837,12 @@ export const notificationsStrings = {
 
     notifSettingsTitle: "التذكيرات",
     notifPromptTitle: "تذكير يومي لطيف",
+    routinePattern: "وقت البدء المتوقع اليوم بحسب آخر ٤٢ يومًا على الأكثر: {{time}}",
+    routineUse: "مراعاة أوقات وِردي المعتادة",
+    routineHint: "يستفيد زيت من أوقات وِردك الأخيرة على هذا الجهاز في دعواته وردوده. تبقى إعدادات التذكير كما اخترتها.",
+    routineMove: "السماح بمرونة وقت التذكير",
+    routineMoveHint:
+      "عندما يتضح وقت وِردك المعتاد، يمكن تأخير التذكير الرئيسي حتى ٩٠ دقيقة عن الوقت الذي اخترته، دون تنبيهات إضافية.",
     notifMasterLabel: "التذكيرات اليومية",
     notifMasterHint: "تُضبط التذكيرات على هذا الجهاز، ولا يُرسَل شيء من خادم.",
     notifPermissionOff: "الإشعارات متوقفة لتطبيق حافظ على هذا الجهاز.",

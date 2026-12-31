@@ -5,6 +5,11 @@ import { androidRes, sharp } from "../../zayt/studio/common.mjs";
 
 const skies = {
   // Zenith, horizon, far ridge, terraces, foreground, sun height, sky feature.
+  // Night-mode daylight keeps the same grove, white type and a moving, muted sun.
+  dim_dawn: ["#261d48", "#704662", "#483252", "#36264c", "#211535", 0.59, "dim"],
+  dim_morning: ["#10324e", "#39676c", "#305558", "#204450", "#132c3c", 0.34, "dim"],
+  dim_day: ["#10426b", "#38607f", "#294863", "#203c5c", "#142a44", 0.14, "dim"],
+  dim_golden: ["#442346", "#864834", "#623944", "#432539", "#2f1c30", 0.39, "dim"],
   dawn: ["#b9cde1", "#ffdfb9", "#d6a99b", "#aa8790", "#596076", 0.59, "sun"],
   morning: ["#afe2e6", "#fff0c1", "#c1c58e", "#8cad79", "#416953", 0.34, "sun"],
   day: ["#a2def7", "#fff3d5", "#a3c9bc", "#77aea0", "#337868", 0.14, "sun"],
@@ -14,6 +19,10 @@ const skies = {
   midnight: ["#08142e", "#244368", "#1a3153", "#102743", "#09192f", 0.13, "moon"],
   dawn_rose: ["#efb4c7", "#ffe3b7", "#da9692", "#b76b78", "#692f53", 0.55, "sun"],
   sunrise: ["#ffd3bf", "#fff2b5", "#efbb74", "#bc905e", "#776344", 0.55, "rays"],
+  radiant_high: ["#ffedaa", "#fffce2", "#f3cf7a", "#b49b5d", "#756532", 0.115, "rays"],
+  radiant_late: ["#ffa767", "#ffe9ad", "#e9a969", "#b47941", "#7c4b26", 0.48, "rays"],
+  dim_radiant_high: ["#312347", "#786033", "#534534", "#3a3031", "#282135", 0.115, "dim"],
+  dim_radiant_late: ["#3a1d42", "#844025", "#563535", "#432a32", "#2f1e31", 0.48, "dim"],
   radiant: ["#ffe291", "#fff7cf", "#e4ba68", "#baa251", "#73622b", 0.225, "rays"],
   radiant_night: ["#191c40", "#79522d", "#4a3442", "#30273a", "#1a1831", 0.19, "moon"],
   milestone: ["#ffcd74", "#fff8d9", "#ffbd56", "#bd8b3c", "#765622", 0.24, "rays"],
@@ -26,7 +35,7 @@ function grove([top, horizon, far, middle, near, y, sky], wide) {
   const x = wide ? 0.505 : 0.867,
     r = wide ? 46 : 48;
   const night = sky === "moon",
-    dark = night || sky === "sunset";
+    dark = night || sky === "sunset" || sky === "dim";
   const sunX = x * w,
     sunY = (!wide && night ? 0.13 : y) * h;
   const tree = (x, y, s) => `<use xlink:href="#tree" transform="translate(${x * w} ${y * h}) scale(${s})"/>`;
@@ -66,7 +75,7 @@ function grove([top, horizon, far, middle, near, y, sky], wide) {
       </g>
     </defs>
     <rect width="100%" height="100%" fill="url(#sky)"/>
-    ${dark ? stars : ""}
+    ${dark && sky !== "dim" ? stars : ""}
     ${sky === "rays" ? `<g transform="translate(${sunX} ${sunY})" fill="#fff9cc" opacity=".25">${rays}</g>` : ""}
     ${disc(sunX, sunY, r * 4.3, "url(#aura)", 1)}
     ${disc(sunX, sunY, r * 1.36, light, 0.18)}

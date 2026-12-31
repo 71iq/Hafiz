@@ -1,3 +1,5 @@
+import { ROUTINE_OFF_KEY } from "@/lib/engagement/log";
+import { emitHabitChanged } from "@/lib/habit/use-habit-overview";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Platform, View } from "react-native";
 import { z } from "zod";
@@ -14,7 +16,14 @@ import { Text } from "@/components/ui/Text";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { useDatabase } from "@/lib/database/provider";
 import { SLEEP_RANGE } from "@/lib/engagement/clock";
-import { readTimingState, setExactReminderTime, turnFadeOff, writeSleepTime } from "@/lib/engagement/timing-load";
+import {
+  readTimingState,
+  setExactReminderTime,
+  setRoutineEnabled,
+  updateTimingState,
+  turnFadeOff,
+  writeSleepTime,
+} from "@/lib/engagement/timing-load";
 import type { TimingState } from "@/lib/engagement/timing";
 import { accountHonorsEngagementSettings, readHabitSettings, type HabitSettings } from "@/lib/habit/settings";
 import { useAuthStore } from "@/lib/auth/store";
@@ -218,6 +227,7 @@ type ReminderSectionState = {
   preview: ReminderPreview | null;
   habitSettings: HabitSettings | null;
   timing: TimingState | null;
+  routineOff: boolean;
   signals: ReliabilitySignals | null;
   devices: { ownKeyId: string; beats: Heartbeat[] } | null;
   lockText: boolean | null;
@@ -237,7 +247,19 @@ export function ReminderSettingsSection() {
   const iconColor = isDark ? "#E5E5E5" : "#3F3F46";
 
   const refresh = useCallback(async () => {
-    const [prefs, permission, location, preview, habitSettings, timing, signals, devices, lockText, webPush] = await Promise.all([
+    const [
+      prefs,
+      permission,
+      location,
+      preview,
+      habitSettings,
+      timing,
+      signals,
+      devices,
+      lockText,
+      webPush,
+      routineOff,
+    ] = await Promise.all([
       readReminderPrefs(db),
       getNotificationPermission(),
       readPrayerLocation(db),
@@ -259,8 +281,21 @@ export function ReminderSettingsSection() {
         : Promise.resolve(null),
       // 3.15 (WP-29): this browser's web push state, web only.
       Platform.OS === "web" ? readWebPushState(db) : Promise.resolve(null),
+      readLocalSetting(db, ROUTINE_OFF_KEY, z.boolean()).catch(() => true),
     ]);
-    setState({ prefs, permission, location, preview, habitSettings, timing, signals, devices, lockText, webPush });
+    setState({
+      prefs,
+      permission,
+      location,
+      preview,
+      habitSettings,
+      timing,
+      signals,
+      devices,
+      lockText,
+      webPush,
+      routineOff: routineOff === true,
+    });
     setWebPushBlocked(Platform.OS === "web" && webPushPlatform.permission() === "denied");
   }, [db, uiLanguage]);
 
@@ -381,7 +416,8 @@ export function ReminderSettingsSection() {
     void apply(() => writeSleepTime(db, next % 1440));
   };
   // 3.8 set.learned: the time the learned offset moves the reminder to, and "Use the exact time I chose".
-  const showLearned = timing !== null && preview !== null && (preview.learnedOffset > 0 || timing.exact);
+  const showLearned =
+    timing !== null && preview !== null && (preview.learnedOffset > 0 || timing.exact || timing.flexible === true);
   const learnedTime =
     preview?.learnedAnchorAt && !timing?.exact
       ? formatClockMinutesForDisplay(deviceClock.minutesOf(preview.learnedAnchorAt), uiLanguage)
@@ -438,6 +474,33 @@ export function ReminderSettingsSection() {
           value={prefs.enabled}
           onValueChange={(value) => void update({ kind: "enabled", value })}
         />
+        {habitSettings?.profile === "self" && timing && !timing.exact && (
+          <>
+            <ReminderSwitchRow
+              label={s.routineUse}
+              hint={s.routineHint}
+              value={!state.routineOff}
+              onValueChange={(value) =>
+                void apply(async () => {
+                  await setRoutineEnabled(db, value);
+                  emitHabitChanged();
+                })
+              }
+            />
+            {!isWeb && prefs.enabled && !state.routineOff && (
+              <ReminderSwitchRow
+                label={s.routineMove}
+                hint={s.routineMoveHint}
+                value={timing.flexible === true}
+                onValueChange={(value) =>
+                  void apply(async () => {
+                    await updateTimingState(db, (old) => ({ ...old, flexible: value }));
+                  })
+                }
+              />
+            )}
+          </>
+        )}
         {nativeBlocked && prefs.enabled && (
           <View className="gap-2">
             <Text variant="body-sm">{s.notifPermissionOff}</Text>
@@ -506,7 +569,12 @@ export function ReminderSettingsSection() {
               label={s["set.learned.off"]}
               hint={learnedTime ? interpolate(s["set.learned"], { time: learnedTime }) : undefined}
               value={timing?.exact ?? false}
-              onValueChange={(exact) => void apply(() => setExactReminderTime(db, exact))}
+              onValueChange={(exact) =>
+                void apply(async () => {
+                  await setExactReminderTime(db, exact);
+                  emitHabitChanged();
+                })
+              }
             />
           )}
 

@@ -59,7 +59,7 @@ class WidgetZaytTest {
 
   @Test fun distinctPosesReachDistinctStillsAndMotionLayersWithinEachLevel() {
     for ((level, poses) in mapOf(
-      "calm" to listOf("rest", "wave", "warm"),
+      "calm" to listOf("rest", "wave", "warm", "open", "glow", "bashful", "balance"),
       "steady" to listOf("warm", "open", "glow"),
       "eager" to listOf("eager", "bounce_up", "lean_in"),
     )) {

@@ -78,6 +78,8 @@ export function timingStarts(instants: readonly (Date | string)[], clock: DayClo
 export type TimingState = Readonly<{
   /** set.learned.off: "Use the exact time I chose". */
   exact: boolean;
+  flexible?: boolean;
+  routineSince?: string;
   /** home.timing.moved: the anchor it was shown for, and the date it was first shown. */
   moved: Readonly<{ anchor: string; date: LocalDate }> | null;
   /** D-49 accepted: the usual evening start (minutes) when it was accepted. */

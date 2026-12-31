@@ -895,6 +895,8 @@ export async function previewReminders(
   const today = input.clock.dateOf(now);
   const clockInput = engagementClockOf(input);
   const learnedTimes = engagementTimes(clockInput, today);
+  const mainSlot = plan.slots.find((slot) => slot.localDate === today && slot.type === "wird_reminder");
+  const actualMain = input.flexible ? mainSlot?.at : learnedTimes.anchorAt;
   // A failed listing falls back to the plan, as before.
   const scheduled = reminderPlatform.supportsScheduling ? await reminderPlatform.listScheduled().catch(() => []) : [];
   return {
@@ -905,8 +907,7 @@ export async function previewReminders(
     chosenSleepMinutes: clockInput.sleepMinutes,
     nightPlan: clockInput.nightSitterStartMinutes !== null && clockInput.nightSitterStartMinutes !== undefined,
     learnedOffset: context.learned.learnedOffset,
-    learnedAnchorAt:
-      learnedTimes.anchorAt.getTime() !== times.anchorAt.getTime() && !times.ramadanAnchor ? learnedTimes.anchorAt : null,
+    learnedAnchorAt: actualMain && +actualMain !== +times.anchorAt && !times.ramadanAnchor ? actualMain : null,
     fadeAt: learnedTimes.fallbackAt,
   };
 }

@@ -20,7 +20,7 @@ import {
   type LearnedTiming, type MorningCue, type OfferInput, type TimingStart,
 } from "@/lib/engagement/timing";
 import {
-  answerTimingOffer, learningSince, loadTimingContext, noteTimingAnchor, readCountedStarts,
+  setRoutineEnabled, setExactReminderTime, answerTimingOffer, learningSince, loadTimingContext, noteTimingAnchor, readCountedStarts,
   readTimingState, TIMING_ANCHOR_KEY, updateTimingState, writeSleepTime,
 } from "@/lib/engagement/timing-load";
 import { putUserSetting } from "@/lib/database/user-settings";
@@ -287,6 +287,33 @@ describe("on-device timing-load, engagement_log/lock, pace, due-page & surah-res
     );
   };
 
+  it("uses only counted, permitted history and drops the profile on opt-out or reset", async () => {
+    const prefs = { anchor: { kind: "clock" as const, minutes: 840 }, ramadanAnchor: null };
+    await noteTimingAnchor(store.db, prefs.anchor, deviceClock.at(addDays(today, -25), 0));
+    for (let i = 1; i <= 14; i++) {
+      const date = addDays(today, -i);
+      await insertSession("routine-" + i, deviceClock.at(date, 900));
+      await insertDay(date, "done", "routine-" + i);
+    }
+    const params = { now, clock: deviceClock, prefs, prayers: () => null, profile: "self" as const };
+    const load = async () => (await loadTimingContext(store.db, params)).routineFor?.(today);
+    expect(await load()).toMatchObject({ strong: true, center: deviceClock.at(today, 900) });
+    expect((await loadTimingContext(store.db, { ...params, profile: "child" })).routineFor).toBeUndefined();
+    expect(
+      (await loadTimingContext(store.db, { ...params, plannedCues: new Map([[today, "work"]]) })).routineFor?.(today),
+    ).toBeNull();
+    await setExactReminderTime(store.db, true);
+    expect(await load()).toBeUndefined();
+    await setExactReminderTime(store.db, false);
+    await setRoutineEnabled(store.db, false);
+    expect(await load()).toBeUndefined();
+    await setRoutineEnabled(store.db, true);
+    expect(await load()).toBeNull();
+    expect(
+      store.sql.prepare("SELECT COUNT(*) AS n FROM sync_queue WHERE row_id LIKE 'device_engagement_%'").get()?.n,
+    ).toBe(0);
+  });
+
   it("timing-load: counted starts, anchor record, learned offset, offers, fallback stop, sleep sync, device-only", async () => {
     const at = (b: number, m: number) => deviceClock.at(addDays(today, -b), m);
     await insertSession("s1", at(3, 6 * 60));
@@ -304,9 +331,9 @@ describe("on-device timing-load, engagement_log/lock, pace, due-page & surah-res
     await noteTimingAnchor(store.db, { kind: "clock", minutes: ANCHOR }, new Date("2026-11-01T00:00:00.000Z"));
     await noteTimingAnchor(store.db, { kind: "clock", minutes: ANCHOR }, new Date("2026-11-05T00:00:00.000Z"));
     const readAnchor = () => JSON.parse(String(store.sql.prepare("SELECT value FROM user_settings WHERE key = ?").get(TIMING_ANCHOR_KEY)?.value));
-    expect(readAnchor()).toEqual({ anchor: "clock:320", since: "2026-11-01T00:00:00.000Z", from: "2026-11-01T00:00:00.000Z" });
+    expect(readAnchor()).toEqual({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, anchor: "clock:320", since: "2026-11-01T00:00:00.000Z", from: "2026-11-01T00:00:00.000Z" });
     await noteTimingAnchor(store.db, { kind: "clock", minutes: 6 * 60 }, new Date("2026-11-08T00:00:00.000Z"));
-    expect(readAnchor()).toEqual({ anchor: "clock:360", since: "2026-11-08T00:00:00.000Z", from: "2026-11-01T00:00:00.000Z" });
+    expect(readAnchor()).toEqual({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, anchor: "clock:360", since: "2026-11-08T00:00:00.000Z", from: "2026-11-01T00:00:00.000Z" });
 
     // Sleep time sync & device-only state
     await updateTimingState(store.db, (st) => ({ ...st, night: { start: 60 }, fade: { usual: 1200 } }));

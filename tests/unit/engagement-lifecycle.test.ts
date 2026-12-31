@@ -38,7 +38,8 @@ import { decodeStep, renderNotification, templateById } from "@/lib/notification
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { strings } from "@/lib/i18n/strings";
 import { serializeWidgetTimeline } from "@/lib/widget/schema";
-import { selectWidgetEntry } from "@/lib/widget/timeline";
+import * as grove from "../jest/widget-input";
+import { buildWidgetTimeline,selectWidgetEntry } from "@/lib/widget/timeline";
 import { WIDGET_MAX_DAY_ENTRIES, WIDGET_POSES, WIDGET_SCENES, type WidgetEntry } from "@/lib/widget/types";
 import { elsewhereBackShows, welcomeBackFacts, welcomeBackModel, welcomeBackPlacement, type WelcomeBackModel } from "@/lib/engagement/welcome-back";
 import { homeZaytHolder, widgetZaytMood } from "@/lib/zayt/presentation";
@@ -1514,4 +1515,23 @@ describe("GR1-01 honesty and coherence & GR2-01 one step, one month, one season"
       await store.close();
     }
   });
+});
+
+it("keeps deadline expressions on their real boundaries for a learned sitting", () => {
+  const { D, at, days, widgetInput, entryAt } = grove;
+  const past = [
+    ...days("done", "2026-11-10", "2026-11-19"),
+    ...days("grace", "2026-11-20", "2026-11-21"),
+    ...days("done", "2026-11-22", "2026-11-22"),
+  ];
+  const t = buildWidgetTimeline(
+    widgetInput({
+      days: past,
+      now: at(D, 6),
+      routineFor: (date) => ({ center: at(date, 19), from: at(date, 18, 30), until: at(date, 19, 45), strong: true }),
+    }),
+  );
+  expect(entryAt(t, at(D, 18, 59)).pose).not.toBe("wistful");
+  expect(entryAt(t, at(D, 19)).pose).toBe("wistful");
+  expect(entryAt(t, at(D, 19, 45)).pose).toBe("wistful");
 });
