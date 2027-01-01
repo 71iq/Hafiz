@@ -58,6 +58,7 @@ import {
   surahNameFontName,
   surahNameGlyph,
 } from "@/lib/fonts/loader";
+import { alternatePagePalette } from "@/lib/fonts/page-style";
 import { useSurahNameFont } from "@/lib/fonts/use-surah-name-font";
 import { useHorizontalPageGestures } from "./useHorizontalPageGestures";
 import { usePageAutoScroll } from "./usePageAutoScroll";
@@ -796,6 +797,22 @@ export function PageMushaf({
       topAyahRef.current = null;
     };
   }, [horizontal, layoutInfo, pageData, pagePaddingBottom, pagePaddingTop, topAyahRef]);
+
+  // Warm just the first settled viewport. Android retains registered typefaces,
+  // so loading a second palette on every scroll would double the reader's font use.
+  const warmedFirstView = useRef(false);
+  useEffect(() => {
+    const alternate = alternatePagePalette(quranFontStyle);
+    if (!alternate || !pageData.length || warmedFirstView.current) return;
+    const timer = setTimeout(() => {
+      warmedFirstView.current = true;
+      const pages = horizontal ? [currentPage] : [currentPage, currentPage + 1, currentPage - 1];
+      for (const page of pages) {
+        if (page >= 1 && page <= pageData.length) loadQuranPageFont(alternate, page).catch(console.warn);
+      }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [currentPage, horizontal, pageData.length, quranFontStyle]);
 
   // Neighbouring page fonts load ahead in both modes, so a page scrolled into view is not a spinner.
   useEffect(() => {

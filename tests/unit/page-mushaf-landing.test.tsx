@@ -1,10 +1,12 @@
 import React, { type ComponentProps } from "react";
-import { Dimensions, FlatList, View } from "react-native";
+import { Dimensions, FlatList, Platform, View } from "react-native";
 import { act, render } from "@testing-library/react-native";
 import { PageMushaf } from "@/components/mushaf/PageMushaf";
 import { MushafSlider } from "@/components/mushaf/MushafSlider";
 
 const PAGES = 604;
+let mockFont = "qcf2";
+const mockLoadFont = jest.fn(async (_style: string, _page: number) => undefined);
 const mockDb = {
   getAllAsync: jest.fn(async (sql: string): Promise<unknown[]> => {
     if (sql.includes("FROM page_map")) {
@@ -34,7 +36,7 @@ jest.mock("@/lib/settings/context", () => {
       isRTL: false,
       isDark: false,
       uiLanguage: "en",
-      quranRenderFontStyle: "qcf2",
+      quranRenderFontStyle: mockFont,
     }),
   };
 });
@@ -49,7 +51,7 @@ jest.mock("@/lib/ui/reduced-motion", () => ({ useReducedMotionPreference: () => 
 jest.mock("@/lib/fonts/loader", () => ({
   isSurahNameFontLoaded: () => true,
   loadSurahNameFont: async () => undefined,
-  loadQuranPageFont: async () => undefined,
+  loadQuranPageFont: (style: string, page: number) => mockLoadFont(style, page),
   surahNameFontName: () => "FixtureSurahFont",
   surahNameGlyph: () => undefined,
 }));
@@ -60,6 +62,8 @@ const originalScreen = Dimensions.get("screen");
 let scrollTo: jest.SpyInstance;
 
 beforeEach(() => {
+  mockLoadFont.mockClear();
+  mockFont = "qcf2";
   jest.useFakeTimers();
   const dim = { width: 390, height: 844, scale: 1, fontScale: 1 };
   act(() => {
@@ -166,4 +170,22 @@ it("shares a single Quran read between simultaneous page readers", async () => {
   expect(mockDb.getAllAsync.mock.calls.filter(([sql]) => sql.includes("FROM quran_text"))).toHaveLength(1);
   expect(one.list().props.initialScrollIndex).toBe(299);
   expect(two.list().props.initialScrollIndex).toBe(300);
+});
+
+it("prepares only one settled Android viewport, cancelling a page scrolled past", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  mockFont = "v4-tajweed";
+  const reader = setup({ currentPage: 300 });
+  await flush();
+  const alternate = () =>
+    mockLoadFont.mock.calls.filter(([style]) => style === "v4-tajweed-dark").map(([, page]) => page);
+  await flush(600);
+  reader.scrolled(reader.pageStart(303));
+  await flush(600);
+  expect(alternate()).toEqual([]);
+  await flush(500);
+  expect(alternate()).toEqual([303, 304, 302]);
+  reader.scrolled(reader.pageStart(305));
+  await flush(1500);
+  expect(alternate()).toHaveLength(3);
 });
