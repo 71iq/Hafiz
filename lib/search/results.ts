@@ -2,6 +2,7 @@ export type TextResult = {
   surah: number;
   ayah: number;
   text_uthmani: string;
+  text_search?: string;
   text_en: string | null;
   name_arabic: string;
   name_english: string;

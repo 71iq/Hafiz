@@ -171,6 +171,22 @@ describe("Search highlighting and query plan", () => {
   const join = (segments: { text: string }[]) => segments.map((s) => s.text).join("");
   const surahs = [{ number: 18, name_arabic: "الكهف", name_english: "The Cave" }];
 
+  it("shows the matching spelling in context, even for a joined vocative or a long phrase", () => {
+    const source = "يَٰٓأَيُّهَا ٱلنَّاسُ فِى ٱلْأَمْثَالِ";
+    const ranges = arabicMatchRanges(source, "في الأمثال", {
+      surah: 2,
+      ayah: 21,
+      text_search: "يا أيها الناس في الأمثال",
+    });
+    expect(
+      highlightSegments(source, ranges)
+        .filter((x) => x.highlight)
+        .map((x) => x.text),
+    ).toEqual(["فِى ٱلْأَمْثَالِ"]);
+    const phrase = "one two three four five";
+    expect(snippetSegments(phrase, [[0, phrase.length]], 3).find((x) => x.highlight)?.text).toBe(phrase);
+  });
+
   it("highlights Arabic, English, root words, and trims long snippets", () => {
     const text = "قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ";
     const ranges = arabicMatchRanges(text, "الله");
