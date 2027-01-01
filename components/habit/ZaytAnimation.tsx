@@ -1,3 +1,4 @@
+import { useAppActive } from "@/lib/ui/use-app-active";
 import { zaytSoundSupported, type ZaytSound } from "@/lib/zayt/reward-sound";
 import {
   Component,
@@ -10,7 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { AppState, Dimensions, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Dimensions, Platform, Pressable, StyleSheet, View } from "react-native";
 import { StaticImage } from "@/components/ui/StaticImage";
 import { NavigationContext } from "@react-navigation/native";
 import { useStrings } from "@/lib/i18n/useStrings";
@@ -293,21 +294,6 @@ function useScreenFocused(): boolean {
     };
   }, [navigation]);
   return focused;
-}
-
-/** The app is in front. On the web AppState follows page visibility. */
-function useAppActive(): boolean {
-  const [active, setActive] = useState(
-    () => AppState.currentState !== "background" && AppState.currentState !== "inactive",
-  );
-  useEffect(() => {
-    // react-native-web returns nothing when the page has no visibility API.
-    const subscription: { remove: () => void } | undefined = AppState.addEventListener("change", (state) =>
-      setActive(state === "active"),
-    );
-    return () => subscription?.remove();
-  }, []);
-  return active;
 }
 
 /** Keep dormant screens and off-screen cards from running a rig. */

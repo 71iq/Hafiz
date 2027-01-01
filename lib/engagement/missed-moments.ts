@@ -120,8 +120,8 @@ export type HomeMoment = Readonly<{
   khatm: Readonly<{ title: MomentLine; dua: MomentLine | null }> | null;
   keys: readonly string[];
   /**
-   * GR3: the streak milestone the card celebrates, or null. Home's old achievement notice for the same
-   * run (streak_3 to streak_N) gives way to it, so the milestone is celebrated once.
+   * GR3: the streak milestone heading the card, or null. A matching major achievement
+   * replaces that heading while other moments keep their own lines.
    */
   streakDays: number | null;
 }>;

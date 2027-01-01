@@ -8,6 +8,8 @@ type Props = {
   onDismiss: () => void;
   /** Explicit hold time. Omit it to use the shared reading-time rule (C03). */
   duration?: number;
+  /** Top of the notice relative to its overlay, in layout units. */
+  top?: number;
   /**
    * Notices are announced politely, once. Pass false only when the control that triggered the
    * notice already announces the same text, so it is not read twice.
@@ -42,7 +44,7 @@ type Phase = {
   deadline: number;
 };
 
-export function Toast({ message, onDismiss, duration: explicitDuration, announce = true, action, dir = "ltr" }: Props) {
+export function Toast({ message, onDismiss, duration: explicitDuration, top = 60, announce = true, action, dir = "ltr" }: Props) {
   const { effectiveTheme } = useSettings();
   const inverse = TOAST_INVERSE_COLORS[effectiveTheme] ?? TOAST_INVERSE_COLORS.white;
   const duration = explicitDuration ?? (message ? noticeDurationMs(message) : NOTICE_BASE_MS);
@@ -125,7 +127,7 @@ export function Toast({ message, onDismiss, duration: explicitDuration, announce
     return (
       <Animated.View
         pointerEvents="box-none"
-        style={{ position: "absolute", top: 60, left: 0, right: 0, alignItems: "center", zIndex: 9999, opacity }}
+        style={{ position: "absolute", top, left: 0, right: 0, alignItems: "center", zIndex: 9999, opacity }}
       >
         <View
           style={{
@@ -178,7 +180,7 @@ export function Toast({ message, onDismiss, duration: explicitDuration, announce
       pointerEvents="none"
       style={{
         position: "absolute",
-        top: 60,
+        top,
         left: 0,
         right: 0,
         alignItems: "center",

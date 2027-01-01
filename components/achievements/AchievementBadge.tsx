@@ -19,7 +19,7 @@ import { AchievementProgressBar } from "./AchievementProgressBar";
 import { textStartStyle } from "@/lib/ui/direction";
 import { accentIconColor } from "@/lib/ui/theme-icons";
 
-const ICONS: Record<AchievementDefinition["icon"], LucideIcon> = {
+export const achievementIcons: Record<AchievementDefinition["icon"], LucideIcon> = {
   book: BookOpen,
   calendar: CalendarDays,
   check: CheckCircle2,
@@ -40,12 +40,12 @@ type Props = {
 export function AchievementBadge({ item, compact = false }: Props) {
   const { isDark, isRTL, themeColors, effectiveTheme } = useSettings();
   const s = useStrings();
-  const Icon = ICONS[item.icon];
+  const Icon = achievementIcons[item.icon];
   const unlocked = !!item.unlockedAt;
   const color = accentIconColor(effectiveTheme);
-  const juzNumber = getJuzNumber(item.id);
-  const title = interpolate(stringByKey(s, item.titleKey, item.id), { n: String(juzNumber ?? item.target) });
-  const description = interpolate(stringByKey(s, item.descriptionKey), { n: String(juzNumber ?? item.target) });
+  const number = achievementNumber(item);
+  const title = interpolate(stringByKey(s, item.titleKey, item.id), { n: String(number) });
+  const description = interpolate(stringByKey(s, item.descriptionKey), { n: String(number) });
   const progress = item.progress;
   const showProgress = !unlocked && !!progress && progress.targetValue > 1;
   const currentValue = progress?.currentValue ?? 0;
@@ -110,7 +110,7 @@ export function AchievementBadge({ item, compact = false }: Props) {
   );
 }
 
-function getJuzNumber(id: string): number | null {
+export function achievementNumber({ id, target }: AchievementDefinition): number {
   const match = id.match(/^juz_(\d{2})_completed$/);
-  return match ? Number(match[1]) : null;
+  return match ? Number(match[1]) : target;
 }
