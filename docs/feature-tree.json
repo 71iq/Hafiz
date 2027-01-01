@@ -789,7 +789,7 @@
         },
         {
           "id": "reader.pages",
-          "title": "Page view: vertical/horizontal, swipe, drag, wheel, arrow keys",
+          "title": "Page view: steady vertical reading position as controls change, synchronized page indicator, horizontal swipe, drag, wheel, arrow keys",
           "kind": "widget",
           "cases": ["READ-03", "READ-04", "READ-05"],
           "uses": [],

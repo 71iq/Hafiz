@@ -829,6 +829,11 @@ export function PageMushaf({
         }
       }
       const index = Math.max(0, Math.min(pageData.length - 1, high));
+      // Hold the current page within a narrow band around the reading point. A few
+      // pixels of reverse travel at a divider should not alternate the page and rail.
+      const current = currentPageRef.current - 1;
+      if (index === current + 1 && probe < layoutInfo.offsets[index] + 12) return current + 1;
+      if (index === current - 1 && probe > layoutInfo.offsets[current] - 12) return current + 1;
       return pageData[index]?.page ?? null;
     },
     [effectiveContainerHeight, layoutInfo, pageData]

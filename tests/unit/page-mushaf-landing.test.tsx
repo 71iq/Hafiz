@@ -122,6 +122,18 @@ it("stays on the requested page when the target arrives after the pages loaded a
   expect(reader.onPageChange.mock.calls.map(([page]) => page)).toEqual([303]);
 });
 
+it("holds the page number through small reversals at a divider", async () => {
+  const reader = setup({ currentPage: 300 });
+  await flush();
+  const boundary = reader.pageStart(301) - 240;
+  reader.scrolled(boundary - 30);
+  reader.scrolled(boundary + 18);
+  reader.scrolled(boundary - 4);
+  reader.scrolled(boundary + 2);
+  reader.scrolled(boundary - 20);
+  expect(reader.onPageChange.mock.calls.map(([page]) => page)).toEqual([301, 300]);
+});
+
 it("ignores a late copy of a page it reported and still follows a new request", async () => {
   const reader = setup({ currentPage: 1 });
   await flush();
