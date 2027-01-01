@@ -321,6 +321,26 @@ describe.each([
       expect(putUserSetting).not.toHaveBeenCalled();
     });
 
+    it("saves deliberate movement after a pull even when the stored page changed", async () => {
+      render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      mockSavedPage = 121;
+      await act(async () => {
+        emitSyncCompleted({ pushed: 0, pulled: 1 });
+      });
+      await act(async () => {
+        mockPageProps?.onPageChange?.(301);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(putUserSetting).toHaveBeenCalledWith(
+        mockDatabase,
+        "last_mushaf_position",
+        JSON.stringify({ mode: "page", page: 301 }),
+      );
+    });
+
   it("opens the target ayah's page when the target arrives before the pages have loaded", async () => {
     mockPageHistory.length = 0;
     mockPendingTarget = { surah: 18, ayah: 84 };

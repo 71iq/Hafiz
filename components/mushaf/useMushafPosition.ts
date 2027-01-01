@@ -3,7 +3,7 @@ import { AppState, Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
 import type { AppDatabase } from "@/lib/database/types";
 import { putUserSetting } from "@/lib/database/user-settings";
-import { subscribeSyncCompleted } from "@/lib/sync/events";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { useAuthStore } from "@/lib/auth/store";
 import { consumePendingDeepLink, peekPendingDeepLink, subscribePendingDeepLink } from "@/lib/deep-link";
 import { positionForMode, type MushafIndex } from "@/lib/mushaf/position";
@@ -277,15 +277,16 @@ export function useMushafPosition(params: {
   // 600 ms of the last scroll keeps it. An arrival the reader never engaged with is not saved.
   const lastSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialPageRef = useRef<number | null>(1);
-  const pendingSaveRef = useRef<ReaderPosition | null>(null);
+  const pendingSaveRef = useRef<{ position: ReaderPosition; expected: string | null | undefined } | null>(null);
   // Session replacement unmounts the previous reader. Its cleanup must not
   // flush a pending page into newly restored data.
   useEffect(
     () =>
       subscribeSyncCompleted((summary) => {
+        // A move after a pull supersedes it. A move already pending keeps its own baseline.
+        if (syncChangedLocalData(summary)) lastStored.current = undefined;
         if (summary.accountRestored || summary.localDataReplaced) {
           pendingSaveRef.current = null;
-          lastStored.current = undefined;
           dismissReturn();
         }
       }),
@@ -304,8 +305,8 @@ export function useMushafPosition(params: {
     if (!isCurrent()) return;
     // A restore can commit before the sync-completed event. Check the position
     // inside the same serialized transaction that would update it and the outbox.
-    const next = serializePosition(pending);
-    const expected = lastStored.current;
+    const next = serializePosition(pending.position);
+    const expected = pending.expected;
     void db
       .withTransactionAsync(async (tx) => {
         const row = await tx.getFirstAsync<{ value: string }>(
@@ -335,7 +336,7 @@ export function useMushafPosition(params: {
         ? { mode: "verse", surah: topAyah.surah, ayah: topAyah.ayah }
         : null;
     if (!value) return;
-    pendingSaveRef.current = value;
+    pendingSaveRef.current = { position: value, expected: lastStored.current };
     if (lastSaveTimerRef.current) clearTimeout(lastSaveTimerRef.current);
     lastSaveTimerRef.current = setTimeout(() => {
       lastSaveTimerRef.current = null;
