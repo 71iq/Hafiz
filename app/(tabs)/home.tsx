@@ -36,7 +36,7 @@ import { COMPACT_SCREEN_BOTTOM_INSET, Screen, ScreenScrollView } from "@/compone
 import { Skeleton } from "@/components/ui/Skeleton";
 import { AchievementNotice } from "@/components/achievements/AchievementNotice";
 import { useAppActive } from "@/lib/ui/use-app-active";
-import { JUZ_UNLOCK, nextCelebration } from "@/lib/achievements/celebration";
+import { celebrationTier, JUZ_UNLOCK, nextCelebration } from "@/lib/achievements/celebration";
 import { KHATM_KEY } from "@/lib/engagement/missed-moments";
 import { CELEBRATED_PREFIX } from "@/lib/habit/settings";
 import {
@@ -145,8 +145,8 @@ export function mergeUnlockQueue(current: readonly AchievementUnlock[], unseen: 
 }
 
 /**
- * GR3: the notices Home shows beside a moment that celebrates a streak milestone of `streakDays`
- * days, and the streak badges of that run up to it, which the moment covers.
+ * GR3: a new major badge gets its own screen in place of the matching inline milestone.
+ * The card covers small badges, and a milestone already shown at session end stays quiet.
  */
 export function unlocksBesideMoment(
   queue: readonly AchievementUnlock[],
@@ -159,7 +159,9 @@ export function unlocksBesideMoment(
     const target = streakAchievementTarget(unlock.achievementId);
     if (alreadyComplete && getAchievementDefinition(unlock.achievementId)?.category === "completion") return true;
     if (target === null) return false;
-    if (streakDays !== null && target <= streakDays) return true;
+    if (streakDays !== null && target <= streakDays) {
+      return target < streakDays || celebrationTier(unlock.achievementId) === "toast";
+    }
     // Achievements are lifetime records. A milestone of any run already shown counts.
     if (!celebrated) return false;
     for (const key of celebrated) {
@@ -793,7 +795,20 @@ export default function HomeScreen() {
     if (visible && coveredKey) acknowledge(coveredKey);
   }, [visible, coveredKey, acknowledge]);
   const noticeKey = notice?.ids.join("|") ?? "";
-  const dismissNotice = useCallback(() => acknowledge(noticeKey), [acknowledge, noticeKey]);
+  // An owed streak heads the inline card. Keep its other lines (e.g. a full week)
+  // after Continue, without repeating the same milestone underneath the dialog.
+  const [dismissedMoment, setDismissedMoment] = useState<string | null>(null);
+  const momentKey = moment?.streakDays ? moment.keys.join("|") : null;
+  const replacesTitle = !!momentKey && notice?.unlock.achievementId === `streak_${moment?.streakDays}`;
+  const dismissNotice = useCallback(() => {
+    if (replacesTitle) setDismissedMoment(momentKey);
+    acknowledge(noticeKey);
+  }, [acknowledge, noticeKey, replacesTitle, momentKey]);
+  let inlineMoment = moment;
+  if (moment?.card && momentKey && (replacesTitle || dismissedMoment === momentKey)) {
+    const [title, ...lines] = moment.card.lines;
+    inlineMoment = { ...moment, card: title ? { title, lines } : null };
+  }
   // 3.13: the reliability card's reason, owned here so Zayt stays away while it shows (5.7).
   const reliability = useReliabilityIssue(db, habit?.today ?? null);
   // 5.2, one Zayt per screen: the welcome-back card, then a juz notice, then the streak card's still.
@@ -1022,7 +1037,7 @@ export default function HomeScreen() {
           {habit && homeCard ? (
             <HomeCardSignal db={db} card="streak">
             <WirdStreakCard
-              model={homeCard.model}
+              model={inlineMoment === moment ? homeCard.model : { ...homeCard.model, moment: inlineMoment ?? null }}
               overview={habit}
               language={uiLanguage}
               isDark={isDark}

@@ -813,12 +813,18 @@ describe("achievement notice queue", () => {
     expect(unlocksBesideMoment(queue, null, recorded).shown).toEqual([unlock("streak_100")]);
     expect(unlocksBesideMoment(queue, null, undefined, true).covered).toEqual(["quran_complete", "juz_15_completed"]);
   });
+  it("gives a fresh 365-day badge its screen without replaying a recorded streak", () => {
+    const badges = ["streak_365", "streak_100", "streak_7"].map(unlock);
+    expect(unlocksBesideMoment(badges, 365).shown).toEqual([unlock("streak_365")]);
+    expect(unlocksBesideMoment([badges[0]!], null, new Set([celebratedKey("2026-01-02", 365)])).shown).toEqual([]);
+    expect(unlocksBesideMoment([unlock("streak_7")], 7).shown).toEqual([]);
+  });
   it("preserves visible notice order, promotes newest unseen, and defers milestone streak badges (GR3)", () => {
     expect(mergeUnlockQueue([unlock("first_review")], [unlock("newer"), unlock("first_review")]).map((e) => e.achievementId)).toEqual(["first_review", "newer"]);
     expect(mergeUnlockQueue([], [unlock("b"), unlock("a")]).map((e) => e.achievementId)).toEqual(["b", "a"]);
 
     const queue = [unlock("streak_30"), unlock("streak_7"), unlock("first_review"), unlock("streak_100")];
-    const beside = unlocksBesideMoment(queue, 30);
+    const beside = unlocksBesideMoment(queue, 40);
     expect(beside.shown.map((e) => e.achievementId)).toEqual(["first_review", "streak_100"]);
     expect(beside.covered).toEqual(["streak_30", "streak_7"]);
     expect(unlocksBesideMoment(queue, null)).toEqual({ shown: queue, covered: [] });

@@ -572,7 +572,11 @@ describe("Surah progress browser, achievement grid, and long-term rows", () => {
     mockSettings = makeSettings({ uiLanguage: "ar", effectiveTheme: "white" });
     const onDismiss = jest.fn();
     const onOpen = jest.fn();
-    const view = render(<AchievementNotice id="first_review" moreCount={2} onDismiss={onDismiss} onOpen={onOpen} />);
+    const view = render(
+      <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+        <AchievementNotice id="first_review" moreCount={2} onDismiss={onDismiss} onOpen={onOpen} />
+      </SafeAreaProvider>,
+    );
     const title = view.getByText("أول مراجعة +٢ آخر");
     expect(flattenStyle(title.props.style).writingDirection).toBe("rtl");
     fireEvent.press(view.getByText(strings.ar.achievementsViewAll));
@@ -585,7 +589,11 @@ describe("Surah progress browser, achievement grid, and long-term rows", () => {
     try {
       mockSettings = makeSettings({ uiLanguage: "en", effectiveTheme: "dark" });
       const onDismiss = jest.fn();
-      const toast = render(<AchievementNotice id="first_review" moreCount={0} onDismiss={onDismiss} onOpen={jest.fn()} />);
+      const toast = render(
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <AchievementNotice id="first_review" moreCount={0} onDismiss={onDismiss} onOpen={jest.fn()} />
+        </SafeAreaProvider>,
+      );
       act(() => jest.advanceTimersByTime(3999));
       expect(onDismiss).not.toHaveBeenCalled();
       act(() => jest.advanceTimersByTime(201));

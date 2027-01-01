@@ -1,5 +1,6 @@
 import { useRef, useSyncExternalStore, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Sparkles } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
 import { OverlayBody, OverlayFooter, ResponsiveOverlay } from "@/components/ui/ResponsiveOverlay";
@@ -28,6 +29,7 @@ export function AchievementNotice({ id, moreCount, onDismiss, onOpen, zayt }: Pr
   const { isRTL, effectiveTheme, uiLanguage, isDark } = useSettings();
   const s = useStrings();
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const noticeBlocked = useNoticeBlocked();
   const undo = useSyncExternalStore(offAppQueue.subscribe, offAppQueue.pending, offAppQueue.pending);
   const button = useRef<View>(null);
@@ -48,6 +50,7 @@ export function AchievementNotice({ id, moreCount, onDismiss, onOpen, zayt }: Pr
       <Toast
         message={title + extra}
         duration={4000}
+        top={insets.top + 68}
         onDismiss={onDismiss}
         dir={dir}
         action={{ label: s.achievementsViewAll, onPress: open }}

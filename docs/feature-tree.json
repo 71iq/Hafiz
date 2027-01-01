@@ -644,7 +644,7 @@
         },
         {
           "id": "home.achievement",
-          "title": "Four-second achievement notice, milestone dialog or full-screen celebration",
+          "title": "Four-second notice below the date, milestone dialog or full-screen celebration in place of a matching streak headline",
           "kind": "widget",
           "cases": ["HOME-04"],
           "uses": ["wird.zayt", "shared.overlay", "progress.achievements"],
