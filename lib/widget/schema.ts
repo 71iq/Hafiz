@@ -3,6 +3,7 @@ import {
   WIDGET_DAY_MARKS,
   WIDGET_FLAMES,
   WIDGET_LEVELS,
+  WIDGET_HORIZON_DAYS,
   WIDGET_LINE_TAPS,
   WIDGET_MAX_BYTES,
   WIDGET_MAX_ENTRIES,
@@ -53,12 +54,25 @@ const colorsSchema = z.strictObject({
   accentText: z.string().regex(COLOR),
 });
 
+const daylightSchema = z
+  .array(
+    z.strictObject({
+      startsAt: widgetInstant,
+      sunriseHour: z.number().int().min(1).max(19),
+      sunsetHour: z.number().int().min(5).max(23),
+    }).refine(({ sunriseHour, sunsetHour }) => sunsetHour - sunriseHour >= 4 && sunsetHour - sunriseHour <= 20),
+  )
+  .max(WIDGET_HORIZON_DAYS)
+  .refine((days) => days.every((day, i) => i === 0 || day.startsAt > days[i - 1].startsAt));
+
 export function createWidgetTimelineSchema<TEntry extends z.core.$ZodType<{ startsAt: number }>>(
   version: number,
   entry: TEntry,
+  extra: { daylight?: typeof daylightSchema } = {},
 ) {
   return z
     .strictObject({
+      ...extra,
       version: z.literal(version),
       generatedAt: widgetInstant,
       expiresAt: widgetInstant,
@@ -116,7 +130,7 @@ const entrySchema = z
     "line tap",
   );
 
-export const widgetTimelineSchema = createWidgetTimelineSchema(WIDGET_TIMELINE_VERSION, entrySchema);
+export const widgetTimelineSchema = createWidgetTimelineSchema(WIDGET_TIMELINE_VERSION, entrySchema, { daylight: daylightSchema });
 
 /** Validates a timeline against its schema and returns its JSON, or throws WidgetTimelineError. */
 export function serializeCheckedTimeline(

@@ -6,8 +6,8 @@
  * JS and native ship together in each APK, so a stored timeline of another version only shows the
  * neutral state until the app publishes again.
  */
-// V5 stored deadline expressions without the learner profile. Rebuild before showing them after an update.
-export const WIDGET_TIMELINE_VERSION = 6;
+// V7 carries daylight hours separately so the sky never consumes a wording or pose entry.
+export const WIDGET_TIMELINE_VERSION = 7;
 export const WIDGET_HORIZON_DAYS = 7;
 export const WIDGET_MAX_ENTRIES = 64;
 export const WIDGET_MAX_BYTES = 65_536;
@@ -208,6 +208,9 @@ export type WidgetEntry = Readonly<{
 /** An entry before its start time, with the line keys it used for the stored picks (D-10). */
 export type WidgetEntryContent = Omit<WidgetEntry, "startsAt">;
 
+/** Local hours rounded for the hourly grove. No coordinates enter the widget. */
+export type WidgetDaylight = Readonly<{ startsAt: number; sunriseHour: number; sunsetHour: number }>;
+
 export type WidgetTimeline = Readonly<{
   version: typeof WIDGET_TIMELINE_VERSION;
   /** Build instant, epoch ms. */
@@ -222,5 +225,6 @@ export type WidgetTimeline = Readonly<{
   colorMode: "fixed" | "system";
   /** Non-null exactly when colorMode is "fixed". */
   colors: WidgetColors | null;
+  daylight: readonly WidgetDaylight[];
   entries: readonly WidgetEntry[];
 }>;

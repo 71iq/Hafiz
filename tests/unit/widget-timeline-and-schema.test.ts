@@ -33,7 +33,7 @@ import {
 } from "../jest/widget-input";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/widget");
-const VALID_FIXTURE = path.join(FIXTURES, "timeline-v6-valid.json");
+const VALID_FIXTURE = path.join(FIXTURES, "timeline-v7-valid.json");
 const MINUTE = 60_000;
 
 const fixtures = loadFixtures();
@@ -85,7 +85,7 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
     expect(accepts(valid())).toBe(true);
     expect(JSON.parse(serializeWidgetTimeline(valid()))).toEqual(valid());
 
-    expect(timeline).toMatchObject({ version: 6, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
+    expect(timeline).toMatchObject({ version: 7, timeZone: "Asia/Riyadh", language: "en", direction: "ltr" });
     const today = entriesOn(timeline, D).map((e) => [e.state, e.level]);
     expect(today[0]).toEqual(["open_day", "calm"]);
     expect(today).toContainEqual(["open_day", "steady"]);
@@ -99,7 +99,10 @@ describe("widget timeline fixture & schema validation (spec 7.3, 7.4)", () => {
     ["version 3", (t) => Object.assign(t, { version: 3 })],
     ["version 4", (t) => Object.assign(t, { version: 4 })],
     ["version 5 may show a deadline face to a child", (t) => Object.assign(t, { version: 5 })],
-    ["version 7", (t) => Object.assign(t, { version: 7 })],
+    ["version 6 without daylight hours", (t) => Object.assign(t, { version: 6 })],
+    ["too many daylight dates", (t) => Object.assign(t, { daylight: [...t.daylight, ...t.daylight] })],
+    ["inverted daylight hours", (t) => Object.assign(t, { daylight: [{...t.daylight[0], sunriseHour: 16, sunsetHour: 9}] })],
+    ["out of order dates", (t) => Object.assign(t, { daylight: [...t.daylight].reverse() })],
     ["a month ring past 100", (t) => Object.assign(t.entries[0], { month: { label: "This month: 1 of 2", short: "1 of 2", percent: 101 } })],
     ["a month ring with an unknown key", (t) => Object.assign(t.entries[0], { month: { label: "This month: 1 of 2", short: "1 of 2", percent: 50, extra: 1 } })],
     ["an unknown top-level key", (t) => Object.assign(t, { extra: true })],
@@ -580,6 +583,21 @@ describe("the daily grove and the learned invitation", () => {
     until: at(date, 15, 45),
     strong: true,
   });
+  it("shares only rounded daylight hours for each date without expanding the pose timeline", () => {
+    const t = build({ ...options, prayers: prayerTimes });
+    expect(t.daylight).toEqual(Array.from({ length: 7 }, (_, i) => ({
+      startsAt: +at(addDays(D, i), 0), sunriseHour: 6, sunsetHour: 17,
+    })));
+    expect(t.entries.length).toBeLessThanOrEqual(WIDGET_MAX_ENTRIES);
+    expect(t.expiresAt).toEqual(+at(addDays(D, 7), 0));
+    expect(utf8Length(serializeWidgetTimeline(t))).toBeLessThan(WIDGET_MAX_BYTES);
+    expect(build({ ...options, prayers: prayerTimes, showZayt: false }).daylight).toEqual([]);
+    const fallback = { startsAt: +at(D, 0), sunriseHour: 7, sunsetHour: 18 };
+    expect(build(options).daylight[0]).toEqual(fallback);
+    const extreme = (date: LocalDate) => ({ ...prayerTimes(date), sunrise: at(date, 16) });
+    expect(build({ ...options, prayers: extreme }).daylight[0]).toEqual(fallback);
+  });
+
   it("separates the sky from a late anchor without displacing the actual warning, credit or action", () => {
     const baseline = build(options);
     const t = build({ ...options, routineFor, notificationTimes: [+at(D, 14, 25), +at(D, 15, 48)] });

@@ -72,14 +72,15 @@ data class WidgetTimeline(
   /** Null for the app's System theme: the layouts' resource colors then follow the launcher. */
   val colors: WidgetColors?,
   val entries: List<WidgetEntry>,
+  val daylight: List<WidgetDaylight>,
 )
 
 /** A reason code only, never content from the timeline. */
 class InvalidTimelineException(val reason: String) : Exception(reason)
 
 object WidgetLimits {
-  // V5 entries can show alarm on a child profile. Wait for a fresh timeline.
-  const val VERSION = 6
+  // V7 supplies local daylight hours separately from the entry budget.
+  const val VERSION = 7
   /** The lamp's lifetime tier, capped: lit_t0 to lit_t8 (WidgetArt.flame). */
   const val MAX_TIER = 8
   const val MAX_ENTRIES = 64
@@ -127,17 +128,28 @@ object WidgetTimelineParser {
     // Rule 10.
     if (json.toByteArray(Charsets.UTF_8).size > WidgetLimits.MAX_BYTES) fail("size")
     val root = readJson(json) as? Map<*, *> ?: fail("shape")
-    val header = header(root, WidgetLimits.VERSION)
+    val header = header(root, WidgetLimits.VERSION, TOP_KEYS + "daylight")
+    val days = root["daylight"] as? List<*> ?: fail("daylight")
+    if (days.size > 7) fail("daylight")
+    val daylight = days.map {
+      val day = it as? Map<*, *> ?: fail("daylight")
+      exactKeys(day, setOf("startsAt", "sunriseHour", "sunsetHour"), "daylight")
+      val rise = integer(day["sunriseHour"], "daylight")
+      val set = integer(day["sunsetHour"], "daylight")
+      if (rise !in 1L..19L || set !in 5L..23L || set - rise !in 4L..20L) fail("daylight")
+      WidgetDaylight(instant(day["startsAt"]), rise.toInt(), set.toInt())
+    }
+    if (daylight.zipWithNext().any { (a, b) -> a.startsAt >= b.startsAt }) fail("daylight")
     // Rules 3, 7, 8 and 9.
     val entries = entries(root, header, WidgetEntry::startsAt) { parseEntry(it) }
-    return WidgetTimeline(header.generatedAt, header.expiresAt, header.timeZone, header.language, header.language == "ar", header.colors, entries)
+    return WidgetTimeline(header.generatedAt, header.expiresAt, header.timeZone, header.language, header.language == "ar", header.colors, entries, daylight)
   }
 
   /** What both timelines share: their top-level fields, checked by rules 1, 2, 4, 5 and 6. */
   internal data class Header(val generatedAt: Long, val expiresAt: Long, val timeZone: String, val language: String, val colors: WidgetColors?)
 
-  internal fun header(root: Map<*, *>, expectedVersion: Int): Header {
-    exactKeys(root, TOP_KEYS, "keys")
+  internal fun header(root: Map<*, *>, expectedVersion: Int, keys: Set<String> = TOP_KEYS): Header {
+    exactKeys(root, keys, "keys")
     // Rule 1.
     val version = integer(root["version"], "version")
     if (version != expectedVersion.toLong()) fail("version")
@@ -332,7 +344,7 @@ object WidgetTimelineParser {
 }
 
 sealed class WidgetSelection {
-  data class Entry(val entry: WidgetEntry, val nextBoundary: Long) : WidgetSelection()
+  data class Entry(val entry: WidgetEntry, val nextBoundary: Long, val sky: GroveSky?) : WidgetSelection()
   data class Neutral(val reason: String) : WidgetSelection()
 }
 
@@ -348,7 +360,12 @@ object WidgetSelector {
     var index = 0
     while (index + 1 < entries.size && entries[index + 1].startsAt <= nowMs) index += 1
     val next = if (index + 1 < entries.size) entries[index + 1].startsAt else timeline.expiresAt
-    return WidgetSelection.Entry(entries[index], next)
+    val entry = entries[index]
+    val sky = if (entry.pose == null || entry.state == "day_off") null else {
+      val day = timeline.daylight.lastOrNull { it.startsAt <= nowMs }
+      day?.let { GroveSky.at(it, nowMs, zone, entry) }
+    }
+    return WidgetSelection.Entry(entry, minOf(next, sky?.nextAt ?: next), sky)
   }
 
   fun zoneMatches(id: String, device: TimeZone, nowMs: Long): Boolean {

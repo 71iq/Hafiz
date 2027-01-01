@@ -1375,7 +1375,7 @@
         },
         {
           "id": "homewidget.states",
-          "title": "Widget states, levels by evening kind, local daylight and dim skies, learned invitation, lifetime lamp, five introductory poses, second-day catch, fourteen deadline expressions with early gestures and a still for each, the day and night grove, calm child profiles, neutral prompt for older timelines, adult risk expressions and distinct grace, streak and make-up lines, animated state changes, al-Kahf and Later lines, clips, TalkBack label",
+          "title": "Widget states, levels by evening kind, hourly sun and moon in light, dark and gold skies with half-hour steps near sunrise and sunset, learned invitation, lifetime lamp, five introductory poses, second-day catch, fourteen deadline expressions with early gestures and a still for each, the day and night grove, calm child profiles, neutral prompt for older timelines, adult risk expressions and distinct grace, streak and make-up lines, animated state changes, al-Kahf and Later lines, clips, TalkBack label",
           "kind": "widget",
           "cases": ["WIDGET-02"],
           "uses": ["wird.settle", "wird.makeup", "wird.earnback", "home.hifzplan", "wird.zayt"],

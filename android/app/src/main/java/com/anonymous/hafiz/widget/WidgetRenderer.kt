@@ -159,10 +159,10 @@ object WidgetRenderer {
     if (timeline != null && selection is WidgetSelection.Entry) {
       try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          return RemoteViews(Bucket.entries.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection.entry, Motion.NONE) })
+          return RemoteViews(Bucket.entries.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection, Motion.NONE) })
         }
         val bucket = if (kind == "medium") Bucket.WIDE_ROOMY else Bucket.TILE
-        return entryViews(context, bucket, timeline, selection.entry, Motion.NONE, SizeF(bucket.width, bucket.height))
+        return entryViews(context, bucket, timeline, selection, Motion.NONE, SizeF(bucket.width, bucket.height))
       } catch (error: Exception) {
         WidgetLog.failure("preview", error)
       }
@@ -182,10 +182,10 @@ object WidgetRenderer {
     if (timeline != null && selection is WidgetSelection.Entry) {
       try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          return RemoteViews(Bucket.entries.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection.entry, motion, later = later) })
+          return RemoteViews(Bucket.entries.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection, motion, later = later) })
         }
         val size = reportedSize(context, options)
-        return entryViews(context, bucketFor(size), timeline, selection.entry, motion, size, later)
+        return entryViews(context, bucketFor(size), timeline, selection, motion, size, later)
       } catch (error: Exception) {
         WidgetLog.failure("entry", error)
       }
@@ -254,11 +254,12 @@ object WidgetRenderer {
     context: Context,
     bucket: Bucket,
     timeline: WidgetTimeline,
-    entry: WidgetEntry,
+    selection: WidgetSelection.Entry,
     motion: Motion,
     size: SizeF? = null,
     later: LaterStore.WidgetLater = LaterStore.WidgetLater(null, false, null),
   ): RemoteViews {
+    val entry = selection.entry
     val pose = entry.pose
     val colors = timeline.colors
     val layout = when {
@@ -273,7 +274,7 @@ object WidgetRenderer {
     // text. A color filter of 0 leaves the drawable as it is, clearing a tint from a reapplied view.
     // PHONE-2 G3: with Zayt, the scene follows the phone. Each color and image is a pair, the scene's
     // own for a light phone and its night variant's for a dark one; the plain cards use one value.
-    val sky = if (pose != null) Sky(entry.scene) else null
+    val sky = if (pose != null) Sky(entry.scene, selection.sky) else null
     val night = Sky.systemNight()
     var flameTint = Tone.of(0)
     // The one-color lamps' tints, the outline of a day off and the unlit lamp; 0 keeps the System theme's own.
@@ -495,12 +496,16 @@ object WidgetRenderer {
    * PHONE-2 G3: a scene and the variant a phone in night mode shows instead, so values-night is never
    * covered by a day sky. The timeline keeps its evening rule for a light phone.
    */
-  private class Sky(scene: String) {
-    private val scenes = Tone(scene, WidgetArt.nightScene(scene))
+  private class Sky(scene: String, private val grove: GroveSky?) {
+    private val inkScene = grove?.inkScene ?: scene
+    private val scenes = Tone(inkScene, WidgetArt.nightScene(inkScene))
 
     fun <R> tone(pick: (String) -> R): Tone<R> = scenes.map(pick)
     fun <R> ink(pick: (WidgetArt.Ink) -> R): Tone<R> = scenes.map { pick(WidgetArt.ink(it)) }
-    fun images(wide: Boolean): Tone<Int> = Tone(WidgetArt.scene(scenes.day, wide), WidgetArt.darkImage(scenes.day, wide))
+    fun images(wide: Boolean): Tone<Int> {
+      if (grove == null) return Tone(WidgetArt.scene(scenes.day, wide), WidgetArt.darkImage(scenes.day, wide))
+      return Tone(grove.image(wide, false), grove.image(wide, true))
+    }
 
     companion object {
       /**

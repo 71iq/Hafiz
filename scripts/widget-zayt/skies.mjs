@@ -1,6 +1,7 @@
 // The same olive grove seen throughout the day. All drawing happens at build time.
 // Keep the upper middle clear on the tile, and both text columns clear on wide layouts.
 import path from "node:path";
+import { writeFile } from "node:fs/promises";
 import { androidRes, sharp } from "../../zayt/studio/common.mjs";
 
 const skies = {
@@ -29,15 +30,24 @@ const skies = {
   calm: ["#c9d6e2", "#f4f0dc", "#aec6bc", "#839f98", "#445f62", 0.29, "cloud"],
 };
 
-function grove([top, horizon, far, middle, near, y, sky], wide) {
+function grove([top, horizon, far, middle, near, y, sky], wide, phase) {
   const w = wide ? 1500 : 900,
     h = wide ? 600 : 900;
   const x = wide ? 0.505 : 0.867,
     r = wide ? 46 : 48;
   const night = sky === "moon",
     dark = night || sky === "sunset" || sky === "dim";
-  const sunX = x * w,
-    sunY = (!wide && night ? 0.13 : y) * h;
+  // Keep the arc between both reading directions on wide cards and clear
+  // of the centered count and line on the square card.
+  const sunX = (phase == null ? x : wide ? 0.403 + 0.194 * phase : 0.785 + 0.117 * phase) * w;
+  const sunY =
+    (phase == null
+      ? !wide && night
+        ? 0.13
+        : y
+      : wide
+        ? 0.114 + 0.244 * (2 * phase - 1) ** 2
+        : 0.095 + 0.09 * (2 * phase - 1) ** 2) * h;
   const tree = (x, y, s) => `<use xlink:href="#tree" transform="translate(${x * w} ${y * h}) scale(${s})"/>`;
   const disc = (cx, cy, radius, fill, opacity) =>
     `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${fill}" opacity="${opacity}"/>`;
@@ -52,6 +62,7 @@ function grove([top, horizon, far, middle, near, y, sky], wide) {
     return `<path transform="translate(${u * w} ${v * h}) scale(${size})" d="M0 -2Q.2 -.2 1.5 0Q.2 .2 0 2Q-.2 .2 -1.5 0Q-.2 -.2 0 -2" fill="#fff9d1" opacity=".58"/>`;
   }).join("");
   const light = night ? "#fff5d3" : dark ? "#ffb674" : "#ffffe7";
+  const shift = phase == null ? 0 : 35 * Math.sin(Math.PI * (phase - 0.5));
   const clearance = wide ? 0.7 : 0.645;
   // A low ridge keeps the silhouette legible and leaves space for the count in either direction.
   const hills = `<g transform="translate(0 ${clearance * h}) scale(${w / 1000} ${((1 - clearance) * h) / 320})">
@@ -75,7 +86,7 @@ function grove([top, horizon, far, middle, near, y, sky], wide) {
       </g>
     </defs>
     <rect width="100%" height="100%" fill="url(#sky)"/>
-    ${dark && sky !== "dim" ? stars : ""}
+    ${dark && sky !== "dim" ? `<g transform="translate(${shift} 0)">${stars}</g>` : ""}
     ${sky === "rays" ? `<g transform="translate(${sunX} ${sunY})" fill="#fff9cc" opacity=".25">${rays}</g>` : ""}
     ${disc(sunX, sunY, r * 4.3, "url(#aura)", 1)}
     ${disc(sunX, sunY, r * 1.36, light, 0.18)}
@@ -84,7 +95,7 @@ function grove([top, horizon, far, middle, near, y, sky], wide) {
     ${
       dark
         ? ""
-        : `<g fill="white" opacity=".44" transform="scale(${w / 1000} ${h / 600})">
+        : `<g fill="white" opacity=".44" transform="translate(${shift} 0) scale(${w / 1000} ${h / 600})">
       <path d="M-25 118 Q21 98 43 107 Q90 58 132 105 Q164 95 198 118Z"/>
       <path d="M675 176 Q704 149 739 161 Q773 129 809 161 Q873 141 896 176Z"/>
     </g>`
@@ -103,3 +114,108 @@ for (const [name, theme] of Object.entries(skies)) {
       .toFile(file);
   }
 }
+
+// Pre-render an arc rather than duplicating a day of full timeline entries.
+// Each palette stop specifies the sky, horizon and three layers of the grove.
+const colors = (name) => skies[name].slice(0, 5);
+const palettes = {
+  sun: [
+    [0, colors("sunrise")],
+    [3, colors("morning")],
+    [11, colors("day")],
+    [16, ["#91cde9", "#fff0db", "#a4b9a6", "#739d88", "#375f5f"]],
+    [20, colors("golden")],
+    [23, ["#f9a6a4", "#ffe6b7", "#e19885", "#b77c62", "#73463e"]],
+  ],
+  dimSun: [
+    [0, colors("dim_dawn")],
+    [4, colors("dim_morning")],
+    [11, colors("dim_day")],
+    [17, ["#20395f", "#625473", "#413361", "#342c4e", "#211737"]],
+    [21, colors("dim_golden")],
+    [23, ["#391937", "#944045", "#6a2d44", "#402032", "#29142c"]],
+  ],
+  goldSun: [
+    [0, ["#ffbc80", "#fff3cd", "#f6ab57", "#d8954a", "#966035"]],
+    [5, colors("radiant")],
+    [11, colors("radiant_high")],
+    [19, colors("radiant_late")],
+    [23, ["#f89e89", "#ffde96", "#d88959", "#b05c40", "#723832"]],
+  ],
+  dimGoldSun: [
+    [0, ["#491d35", "#825138", "#613440", "#47222a", "#321b27"]],
+    [11, colors("dim_radiant_high")],
+    [20, colors("dim_radiant_late")],
+    [23, ["#411731", "#8d3a31", "#652033", "#41202d", "#321829"]],
+  ],
+  moon: [
+    [0, colors("dusk")],
+    [3, colors("night")],
+    [11, colors("midnight")],
+    [16, ["#101735", "#253654", "#27305a", "#161e44", "#0b1530"]],
+    [21, colors("dim_dawn")],
+    [23, ["#362449", "#96545e", "#553555", "#3b2445", "#271735"]],
+  ],
+  goldMoon: [
+    [0, ["#482543", "#9a5035", "#723946", "#51263b", "#361e30"]],
+    [5, colors("radiant_night")],
+    [11, ["#101834", "#4d392c", "#433031", "#281924", "#140e1d"]],
+    [19, colors("radiant_night")],
+    [23, ["#3a273e", "#925239", "#6c453d", "#442333", "#241a2a"]],
+  ],
+};
+
+function palette(stops, i) {
+  const right = stops.findIndex(([end]) => i <= end);
+  if (!right) return stops[0][1];
+  const [start, a] = stops[right - 1],
+    [end, b] = stops[right];
+  const t = (i - start) / (end - start);
+  return a.map((from, layer) => {
+    const channel = (hex, at) => parseInt(hex.slice(at, at + 2), 16);
+    return (
+      "#" +
+      [1, 3, 5]
+        .map((at) =>
+          Math.round(channel(from, at) * (1 - t) + channel(b[layer], at) * t)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join("")
+    );
+  });
+}
+
+// Typed resource references keep the release shrinker from dropping a frame.
+// Only the selected pair of images is passed to the launcher.
+const registry = [
+  "// Generated by scripts/widget-zayt/skies.mjs.",
+  "package com.anonymous.hafiz.widget",
+  "",
+  "import com.anonymous.hafiz.R.drawable",
+  "",
+  "internal object GroveImages {",
+  "  class Pair(val square: Int, val wide: Int)",
+];
+for (const [name, stops] of Object.entries(palettes)) {
+  registry.push("", "  val " + name + " = arrayOf(");
+  for (let i = 0; i < 24; i++) {
+    const stem = "hafiz_grove_" + name.toLowerCase() + "_" + String(i).padStart(2, "0");
+    const feature = name.toLowerCase().endsWith("moon")
+      ? "moon"
+      : name.startsWith("dim")
+        ? "dim"
+        : name === "goldSun" || i < 2
+          ? "rays"
+          : "sun";
+    for (const wide of [false, true]) {
+      const svg = grove([...palette(stops, i), 0, feature], wide, i / 23);
+      const file = path.join(androidRes, "drawable-nodpi", stem + (wide ? "_wide" : "_sq") + ".webp");
+      await sharp(Buffer.from(svg)).webp({ quality: 91, effort: 5 }).toFile(file);
+    }
+    registry.push("    Pair(drawable." + stem + "_sq, drawable." + stem + "_wide),");
+  }
+  registry.push("  )");
+}
+registry.push("}", "");
+await writeFile(path.join(androidRes, "../java/com/anonymous/hafiz/widget/GroveImages.kt"), registry.join("\n"));

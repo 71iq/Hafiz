@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "generatedAt": 1795413600000,
   "expiresAt": 1795986000000,
   "timeZone": "Asia/Riyadh",
@@ -13,6 +13,43 @@
     "accent": "#0D9488",
     "accentText": "#0F766E"
   },
+  "daylight": [
+    {
+      "startsAt": 1795381200000,
+      "sunriseHour": 7,
+      "sunsetHour": 18
+    },
+    {
+      "startsAt": 1795467600000,
+      "sunriseHour": 7,
+      "sunsetHour": 18
+    },
+    {
+      "startsAt": 1795554000000,
+      "sunriseHour": 7,
+      "sunsetHour": 18
+    },
+    {
+      "startsAt": 1795640400000,
+      "sunriseHour": 7,
+      "sunsetHour": 18
+    },
+    {
+      "startsAt": 1795726800000,
+      "sunriseHour": 7,
+      "sunsetHour": 18
+    },
+    {
+      "startsAt": 1795813200000,
+      "sunriseHour": 7,
+      "sunsetHour": 18
+    },
+    {
+      "startsAt": 1795899600000,
+      "sunriseHour": 7,
+      "sunsetHour": 18
+    }
+  ],
   "entries": [
     {
       "startsAt": 1795413600000,
