@@ -421,6 +421,19 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     }
   });
 
+  it("shows the resolved daily totals while an unrelated journey read is pending", async () => {
+    mockWird = pagePlanWird();
+    mockHabit = habitOverview(false, 0);
+    const journey = deferred<Awaited<ReturnType<typeof getReflectionJourneySummary>>>();
+    jest.mocked(getReflectionJourneySummary).mockReturnValueOnce(journey.promise);
+    jest
+      .mocked(loadStudyState)
+      .mockResolvedValue(makeState({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf([{ state: 2 }])));
+    const view = render(<HomeScreen />);
+    await waitFor(() => expect(view.getByText(interpolate(s.homeDueNew, { due: num(1), new: num(0) }))).toBeTruthy());
+    view.unmount();
+  });
+
   it("drives daily study header states, resolver isolation, Study more, shortfall, All decks toggle, and full-wird check", async () => {
     mockWird = pagePlanWird();
     // Budget count + single Study tap
@@ -543,7 +556,11 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
       settings: { ...parseHabitSettings(new Map()), showZayt: true, zaytTalks: false },
     };
     jest.mocked(loadStudyState).mockResolvedValue(makeState({ kind: "cards", href: DAILY_SESSION_HREF }, queueOf([])));
-    await home({ openDecks: false });
+    const view = await home({ openDecks: false });
+    const card = jest.mocked(WelcomeBackHomeCard).mock.calls.at(-1)?.[0];
+    expect(view.queryByText(s.hifzWirdTitle)).toBeNull();
+    await act(async () => card?.onReady?.(card.episode));
+    expect(view.getByText(s.hifzWirdTitle)).toBeTruthy();
     expect(jest.mocked(WelcomeBackHomeCard).mock.calls.at(-1)?.[0]).toMatchObject({
       step: { unit: "minutes", minutes: 5 },
       lighterStep: { unit: "minutes", minutes: 3 },

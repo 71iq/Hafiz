@@ -394,18 +394,21 @@ export default function HomeScreen() {
         const studyLoad = ++latestStudyLoad.current;
         const studyRead = loadStudyState(db).then((studyState) => {
           if (isCurrent() && studyLoad === latestStudyLoad.current) setStudy(studyState);
+          return studyState;
         });
-        const [memorizedTotal, deckIds] = await Promise.all([
-          getMemorizedAyahCardCount(db),
-          readDailyDeckIds(db),
-          studyRead,
-        ]);
-        return { memorizedTotal, deckIds };
+        // The totals depend on the queue and memorized count, never on journey
+        // progress, reading history or the deck labels further down the screen.
+        const [total, resolved] = await Promise.all([getMemorizedAyahCardCount(db), studyRead]);
+        if (isCurrent()) {
+          setMemorizedCards(total);
+          setDueLoaded(true);
+        }
+        return resolved.queue?.deckIds ?? readDailyDeckIds(db);
       })();
 
       const [
         surahRows,
-        { memorizedTotal, deckIds },
+        deckIds,
         reflectionJourneySummary,
         graceSeen,
         zaytReturnSeen,
@@ -414,7 +417,8 @@ export default function HomeScreen() {
       ] = await Promise.all([
         loadSurahNames(db),
         deckDependentReads,
-        getReflectionJourneySummary(db),
+        // SQLite serializes these reads. Let the daily queue finish before loading the journey.
+        deckDependentReads.then(() => getReflectionJourneySummary(db)),
         readUserSetting(db, GRACE_NOTE_SEEN_KEY),
         readUserSetting(db, ZAYT_RETURN_SEEN_KEY),
         readUserSetting(db, ELSEWHERE_BACK_SEEN_KEY),
@@ -429,20 +433,18 @@ export default function HomeScreen() {
       const currentLevelTitle = reflectionJourneySummary.currentLevelTitle
         ? localizeReflectionJourneyText(reflectionJourneySummary.currentLevelTitle, uiLanguage)
         : null;
-      // Apply the dashboard only once every query succeeded, so a failure keeps the last good values,
+      // Keep the last good secondary cards when any of their reads fail,
       // and only for the latest load, so an older overlapping load cannot overwrite a newer one.
       if (!isCurrent()) return;
       const loadedAt = new Date();
       loadedDay.current = localDateOf(loadedAt);
       setDayBoundary(nextLocalMidnight(loadedAt).getTime());
       setSurahNames(nameMap);
-      setMemorizedCards(memorizedTotal);
       setGraceNoteSeen(graceSeen);
       setElsewhereClosed(elsewhereSeen);
       if (zaytReturnSeen) markZaytPresented(`return:${zaytReturnSeen}`);
       setZaytReturnLoaded(true);
       setDailyDeckIds(deckIds);
-      setDueLoaded(true);
       setLoadVersion((version) => version + 1);
       loadUnlocks();
       setJourneySummary({
@@ -689,6 +691,8 @@ export default function HomeScreen() {
   const practiceSettingsLocked = Platform.OS !== "web" && habit?.settings.settingsLocked === true;
   const showZayt = habit?.settings.showZayt === true;
   const lastWirdDay = returnFacts?.lastWirdDay;
+  const [readyEpisode, setReadyEpisode] = useState<string | null>(null);
+  const waitingForReturn = welcomeBack === "engagement" && lastWirdDay && readyEpisode !== lastWirdDay;
   const returnZaytEventId = welcomeBack !== null && zaytReturnLoaded && lastWirdDay ? `return:${lastWirdDay}` : null;
   const rememberZaytReturn = useCallback(() => {
     if (lastWirdDay) putUserSetting(db, ZAYT_RETURN_SEEN_KEY, lastWirdDay).catch(console.warn);
@@ -1109,6 +1113,7 @@ export default function HomeScreen() {
           uiLanguage={uiLanguage}
           s={s}
           loadVersion={loadVersion}
+          onWelcomeReady={setReadyEpisode}
           onZaytPresented={rememberZaytReturn}
           onStart={startStudy}
           onOpenExcuse={(reason) => {
@@ -1121,7 +1126,8 @@ export default function HomeScreen() {
         />
 
 
-        {wird !== undefined ? (
+        {/* Do not display a plan that a late return prompt would push out from under a tap. */}
+        {wird !== undefined && !waitingForReturn && (wird === null || ((habit || habitFailed) && study)) ? (
           <WirdPlanCard
             wird={wird}
             parts={parts}
