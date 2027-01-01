@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useReducer,
   useMemo,
   useRef,
   useCallback,
@@ -26,6 +27,8 @@ import {
   quranPageMarkerFontPaletteStyle,
   quranPageFontPaletteStyle,
 } from "@/lib/fonts/loader";
+import { alternatePagePalette } from "@/lib/fonts/page-style";
+import { THEME_COLORS } from "@/lib/settings/theme-palettes";
 import { useSurahNameFont } from "@/lib/fonts/use-surah-name-font";
 import { useSelection } from "@/lib/selection/context";
 import { SelectionStoreContext, type SelectionStore } from "@/lib/selection/store";
@@ -642,7 +645,13 @@ function MushafPageContent({
     isDark,
     isRTL,
   } = useSettings();
-  const [fontVisible, setFontVisible] = useState(() => isQuranPageFontLoaded(quranFontStyle, pageNumber));
+  const [, refreshFont] = useReducer((revision: number) => revision + 1, 0);
+  const fontReady = isQuranPageFontLoaded(quranFontStyle, pageNumber);
+  const alternate = !fontReady && !fontLoadFailed ? alternatePagePalette(quranFontStyle) : null;
+  // Keep the same page readable until its new ink is registered. The old
+  // palette needs a matching surface, even though the controls have switched.
+  const fallback = alternate && isQuranPageFontLoaded(alternate, pageNumber) ? alternate : null;
+  const fallbackSurface = fallback ? THEME_COLORS[isDark ? "white" : "dark"].surface : undefined;
   const arrivalWash = isDark ? "rgba(45, 212, 191, 0.15)" : "rgba(13, 148, 136, 0.15)";
   // MUT-02: the page's similar-verse marks sit on its ayah end markers, so hidden markers mark nothing.
   // Nothing is read until the saved setting is known, so a reader who turned the marks off reads none.
@@ -672,18 +681,14 @@ function MushafPageContent({
 
   useEffect(() => {
     setFontLoadFailed(false);
-    if (isQuranPageFontLoaded(quranFontStyle, pageNumber)) {
-      setFontVisible(true);
-      return;
-    }
-    setFontVisible(false);
+    if (fontReady) return;
 
     let cancelled = false;
     let revealFrame: number | null = null;
     const reveal = () => {
       revealFrame = requestAnimationFrame(() => {
         revealFrame = null;
-        if (!cancelled) setFontVisible(true);
+        if (!cancelled) refreshFont();
       });
     };
 
@@ -699,7 +704,7 @@ function MushafPageContent({
       cancelled = true;
       if (revealFrame !== null) cancelAnimationFrame(revealFrame);
     };
-  }, [pageNumber, quranFontStyle, fontLoadAttempt]);
+  }, [pageNumber, quranFontStyle, fontLoadAttempt, fontReady]);
 
   const currentLineWords = wordsLoaded ? ((getLoadedPageWordsData() ?? [])[pageNumber - 1] ?? EMPTY_LINE_WORDS) : null;
   const { pageGlyphs, ayahIndexByKey, needsSurahNameFont, preparedLayout } = useMemo(
@@ -777,7 +782,7 @@ function MushafPageContent({
   const lineWidthScale = mushafLineWidthScale(quranFontStyle);
   const contentWidth = Math.max(0, Math.min(lineWidth ?? fontSize * lineWidthScale, maxContentWidth));
   const visualLineHeight = lineSlotHeight ?? lineHeight;
-  const fontFamily = quranPageFontName(quranFontStyle, pageNumber);
+  const fontFamily = quranPageFontName(fallback ?? quranFontStyle, pageNumber);
   const fontPaletteStyle = quranPageFontPaletteStyle(quranFontStyle, pageNumber, effectiveTheme);
   const markerFontPaletteStyle = quranPageMarkerFontPaletteStyle(
     quranFontStyle,
@@ -786,8 +791,7 @@ function MushafPageContent({
     quranMarkerStyle,
   );
 
-  // Show loading indicator while font is not loaded at all
-  if (!isQuranPageFontLoaded(quranFontStyle, pageNumber)) {
+  if (!fontReady && !fallback) {
     return (
       <View style={{ width, minHeight: 200 }} className="items-center justify-center gap-3">
         {fontLoadFailed ? (
@@ -865,6 +869,7 @@ function MushafPageContent({
         <View
           key={key}
           style={{
+            backgroundColor: fallbackSurface,
             direction: "ltr",
             flexDirection: "row-reverse",
             flexWrap: allowLineWrap ? "wrap" : "nowrap",
@@ -1093,6 +1098,7 @@ function MushafPageContent({
             ...fontPaletteStyle,
             fontSize,
             lineHeight,
+            backgroundColor: fallbackSurface,
             textAlign: "justify",
             writingDirection: "rtl",
           }}
@@ -1115,7 +1121,6 @@ function MushafPageContent({
         paddingHorizontal: sidePadding,
         paddingTop,
         paddingBottom,
-        opacity: fontVisible ? 1 : 0,
       }}
     >
       <View style={{ width: contentWidth }}>{content}</View>

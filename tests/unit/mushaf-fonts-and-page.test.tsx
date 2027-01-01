@@ -1,6 +1,6 @@
 import React from "react";
-import { Dimensions, I18nManager, Platform, StyleSheet } from "react-native";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import { ActivityIndicator, Dimensions, I18nManager, Platform, StyleSheet } from "react-native";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
 import { Qcf2AyahText } from "@/components/flashcards/Qcf2AyahText";
 import { GoToNavigator } from "@/components/mushaf/GoToNavigator";
 import { MushafPage, type PageLineLayout } from "@/components/mushaf/MushafPage";
@@ -70,7 +70,7 @@ jest.mock("@/lib/fonts/loader", () => ({
   surahNameFontName: () => "SyntheticSurahFont",
   isQuranPageFontLoaded: jest.fn(() => true),
   loadQuranPageFont: jest.fn(() => Promise.resolve()),
-  quranPageFontName: (_style: string, page: number) => `QCF2_${page}`,
+  quranPageFontName: (style: string, page: number) => `${style}_${page}`,
   quranPageFontPaletteStyle: () => ({}),
   quranPageMarkerFontPaletteStyle: () => ({}),
 }));
@@ -170,6 +170,58 @@ describe("MushafPage similar-verse mark layout (MUT-02) and font retry", () => {
     expect(styleOf(mark as Node)).toMatchObject({ width: 44 });
     expect(Number(styleOf(mark as Node).height)).toBeGreaterThanOrEqual(44);
     expect(find(marked.line, (n) => n.props.testID === "similar-verse-marker" && n !== mark)).toBeNull();
+  });
+
+  it.each([
+    ["v4", "v4-dark"],
+    ["v4-dark", "v4"],
+    ["v4-tajweed", "v4-tajweed-dark"],
+    ["v4-tajweed-dark", "v4-tajweed"],
+  ] as const)("keeps the same page readable from %s until %s registers", async (from, to) => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const ready = new Set<QuranPageFontStyle>([from]);
+    const load = deferred<void>();
+    jest.mocked(isQuranPageFontLoaded).mockImplementation((style, page) => page === 300 && ready.has(style));
+    jest.mocked(loadQuranPageFont).mockReturnValue(load.promise);
+    const page = (style: QuranPageFontStyle, n = 300) => {
+      const isDark = style.endsWith("-dark");
+      mockSettings = makeSettings({ isDark, effectiveTheme: isDark ? "dark" : "white", quranRenderFontStyle: style });
+      return (
+        <MushafPage
+          pageNumber={n}
+          ayahs={[{ surah: 18, ayah: 54, textQcf2: "GLYPH", textUthmani: "نص" }]}
+          surahMap={new Map()}
+          fontSize={20}
+          lineHeight={44}
+          width={390}
+        />
+      );
+    };
+    const view = render(page(from));
+    const ink = () => find(view.toJSON() as Node, (node) => Boolean(styleOf(node).fontFamily));
+    expect(styleOf(ink() as Node).fontFamily).toBe(`${from}_300`);
+    view.rerender(page(to));
+    expect(view.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    expect(view.getByText("GLYPH", { includeHiddenElements: true })).toBeTruthy();
+    expect(styleOf(ink() as Node)).toMatchObject({
+      fontFamily: `${from}_300`,
+      backgroundColor: from.endsWith("-dark") ? "#0A0A0A" : "#FFFFFF",
+    });
+    view.rerender(page(from));
+    expect(view.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+    view.rerender(page(to));
+    await act(async () => {
+      ready.add(to);
+      load.resolve();
+    });
+    await waitFor(() => expect(styleOf(ink() as Node).fontFamily).toBe(`${to}_300`));
+    view.rerender(page(from.startsWith("v4-tajweed") ? "v4" : "v4-tajweed"));
+    expect(view.UNSAFE_queryByType(ActivityIndicator)).toBeTruthy();
+    view.rerender(page("qcf2"));
+    expect(view.UNSAFE_queryByType(ActivityIndicator)).toBeTruthy();
+    view.rerender(page(from, 301));
+    expect(view.UNSAFE_queryByType(ActivityIndicator)).toBeTruthy();
+    expect(view.queryByText("GLYPH", { includeHiddenElements: true })).toBeNull();
   });
 
   it("offers a retry when a page font fails to load and loads again on press", async () => {
