@@ -270,6 +270,7 @@ export function useMushafPosition(params: {
   // the app goes to the background, the web page hides or the reader unmounts, so leaving within
   // 600 ms of the last scroll keeps it. An arrival the reader never engaged with is not saved.
   const lastSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initialPageRef = useRef<number | null>(1);
   const pendingSaveRef = useRef<ReaderPosition | null>(null);
   const flushPendingPosition = useCallback(() => {
     if (lastSaveTimerRef.current) {
@@ -283,6 +284,10 @@ export function useMushafPosition(params: {
   }, [db]);
   useEffect(() => {
     if (loading) return;
+    // Restoring a page is a read. Avoid updating its sync timestamp until the
+    // reader moves away, then allow ordinary saves including a return to it.
+    if (isPageMode && currentPage === initialPageRef.current) return;
+    if (positionSessionRef.current.restoreSettled) initialPageRef.current = null;
     const value: ReaderPosition | null = isPageMode
       ? { mode: "page", page: currentPage }
       : topAyah
@@ -346,6 +351,7 @@ export function useMushafPosition(params: {
       // whereas a direct jump before then was silently dropped.
       if (position.page > 1 && currentPageRef.current === 1) {
         tapRevealGuardUntilRef.current = Date.now() + 1500;
+        initialPageRef.current = position.page;
         commitCurrentPage(position.page);
       }
       settle();

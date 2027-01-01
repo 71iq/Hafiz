@@ -107,6 +107,7 @@ jest.mock("@/lib/mushaf/position", () => {
 jest.mock("@/components/mushaf/PageMushaf", () => {
   const R = jest.requireActual<typeof import("react")>("react");
   return {
+    prepareReaderPages: jest.fn(async () => undefined),
     PageMushaf: (props: PageProps) => {
       mockPageHistory.push(props.currentPage);
       mockPageProps = props;
@@ -199,6 +200,22 @@ describe.each([
       await act(async () => {});
       expect(mockPageHistory[0]).toBe(300);
       expect(mockPageHistory).not.toContain(1);
+      jest.mocked(writeUserSetting).mockClear();
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(writeUserSetting).not.toHaveBeenCalled();
+      await act(async () => {
+        mockPageProps?.onPageChange?.(301);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(writeUserSetting).toHaveBeenCalledWith(
+        mockDatabase,
+        "last_mushaf_position",
+        JSON.stringify({ mode: "page", page: 301 }),
+      );
     });
 
     it("does not replace a saved position with the fallback after a read error", async () => {

@@ -167,7 +167,7 @@ function formatArabicDate(date: Date): string {
 
 export default function HomeScreen() {
   const db = useDatabase();
-  const { isDark, isRTL, uiLanguage } = useSettings();
+  const { isDark, isRTL, uiLanguage, viewMode } = useSettings();
   // Arabic uses Arabic-Indic digits, matching the reader.
   const localNumber = (value: number) => (isRTL ? toArabicNumber(value) : value.toLocaleString());
   const s = useStrings();
@@ -317,6 +317,30 @@ export default function HomeScreen() {
   const [surahNames, setSurahNames] = useState<Record<number, string>>({});
   // undefined while loading; null when no reading position is saved yet.
   const [resume, setResume] = useState<{ surah: number; ayah: number; page: number } | null | undefined>(undefined);
+  // Warm the actual tab, including the first screen of glyphs, only for
+  // returning page readers. Preloading leaves focus and navigation on Home.
+  const focused = useRef(false);
+  const resumePage = resume?.page;
+  const preloadedReader = useRef(false);
+  useEffect(() => {
+    if (viewMode !== "page" || !resumePage || !focused.current || preloadedReader.current) return;
+    if (Platform.OS === "web" && typeof navigator !== "undefined") {
+      const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+      if (connection?.saveData) return;
+    }
+    const prepare = () => {
+      if (!focused.current) return;
+      preloadedReader.current = true;
+      router.prefetch("/(tabs)/mushaf");
+    };
+    if (typeof requestIdleCallback === "function" && typeof cancelIdleCallback === "function") {
+      const idle = requestIdleCallback(prepare, { timeout: 1000 });
+      return () => cancelIdleCallback(idle);
+    }
+    const timer = setTimeout(prepare, 50);
+    return () => clearTimeout(timer);
+  }, [resumePage, router, viewMode]);
+
   const [unlockQueue, setUnlockQueue] = useState<AchievementUnlock[]>([]);
   const [dismissingUnlockId, setDismissingUnlockId] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -369,11 +393,13 @@ export default function HomeScreen() {
         const parsed = parseSavedPosition(row.value);
         if (!parsed) return null;
         if (parsed.mode === "page") {
-          const pageMeta = await db.getFirstAsync<{ surah_start: number; ayah_start: number }>(
-            "SELECT surah_start, ayah_start FROM page_map WHERE page = ?",
+          // Some page headers refer to a verse that started on the previous page.
+          // Continue reading must resolve back to the saved page in the page font.
+          const pageMeta = await db.getFirstAsync<{ surah: number; ayah: number }>(
+            "SELECT surah, ayah FROM quran_text WHERE v2_page = ? ORDER BY surah, ayah LIMIT 1",
             [parsed.page],
           );
-          return pageMeta ? { surah: pageMeta.surah_start, ayah: pageMeta.ayah_start, page: parsed.page } : null;
+          return pageMeta ? { surah: pageMeta.surah, ayah: pageMeta.ayah, page: parsed.page } : null;
         }
         const page = await db.getFirstAsync<{ v2_page: number }>(
           "SELECT v2_page FROM quran_text WHERE surah = ? AND ayah = ?",
@@ -539,7 +565,6 @@ export default function HomeScreen() {
     });
   }, [decksOpen, refreshDecks]);
 
-  const focused = useRef(false);
   /** The Study button or Study more already opened a step during this visit to Home. */
   const studyPending = useRef(false);
   // B3-FIX D: Done after a session focuses Home just after its refresh behind the session end.

@@ -43,7 +43,7 @@
         },
         {
           "id": "shell.restore",
-          "title": "Reopen: restore preferences, session, local study data and the saved Mushaf page before displaying the reader",
+          "title": "Reopen: restore preferences, session, local study data and the saved Mushaf page with page data and font prepared from Home",
           "kind": "transition",
           "cases": ["UI-03"],
           "uses": [],

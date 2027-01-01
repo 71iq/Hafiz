@@ -83,6 +83,7 @@ jest.mock("@/lib/mushaf/position", () => ({
 jest.mock("@/components/mushaf/PageMushaf", () => {
   const ReactMod = jest.requireActual<typeof import("react")>("react");
   return {
+    prepareReaderPages: jest.fn(async () => undefined),
     PageMushaf: (props: PageProps) => {
       mockPageProps = props;
       if (props.hifzVisibility) mockVisibilityRenders.push(props.hifzVisibility);

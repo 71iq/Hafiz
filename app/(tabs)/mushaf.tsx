@@ -1,4 +1,6 @@
 import { useContext, useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useAuthStore } from "@/lib/auth/store";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
 import { AuthReopenSurfaces } from "@/components/auth/AuthReopenSurfaces";
@@ -19,7 +21,7 @@ import { SelectionProvider, useSelection } from "@/lib/selection/context";
 import { SelectionStoreContext, type SelectionStore } from "@/lib/selection/store";
 import { SurahHeader } from "@/components/mushaf/SurahHeader";
 import { AyahBlock } from "@/components/mushaf/AyahBlock";
-import { PageMushaf } from "@/components/mushaf/PageMushaf";
+import { PageMushaf, prepareReaderPages } from "@/components/mushaf/PageMushaf";
 import { GoToNavigator, type GoToTab, type GoToTarget } from "@/components/mushaf/GoToNavigator";
 import { MushafIndicator } from "@/components/mushaf/MushafIndicator";
 import { MushafSlider } from "@/components/mushaf/MushafSlider";
@@ -161,8 +163,20 @@ type MushafItem =
     };
 
 export default function MushafScreen() {
+  const owner = useAuthStore((state) => state.user?.id ?? null);
+  const isFocused = useIsFocused();
+  const visited = useRef(isFocused);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (isFocused) visited.current = true;
+    if (visited.current) return;
+    // A pull can replace the saved page while the tab is still warming on Home.
+    return subscribeSyncCompleted((summary) => {
+      if (syncChangedLocalData(summary)) setRevision((value) => value + 1);
+    });
+  }, [isFocused]);
   return (
-    <WordInteractionProvider>
+    <WordInteractionProvider key={JSON.stringify([owner, revision])}>
       <SelectionProvider>
         <MushafInteractionBridge />
       </SelectionProvider>
@@ -543,6 +557,15 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
     scheduleVerseScrollToIndex,
     navigateToTargetRef,
   });
+
+  // On a direct open there may be no Home preload. Start the immutable reads
+  // alongside restoration, without mounting the list at a provisional page.
+  useEffect(() => {
+    if (!isPageMode || positionReady) return;
+    void prepareReaderPages(db).catch(() => {
+      // PageMushaf retries on mount and owns the visible error state.
+    });
+  }, [db, isPageMode, positionReady]);
 
   // A running recitation highlights the ayah being recited, ahead of an arrival highlight.
   const { rangeState: recitation, session: audioSession } = useAyahAudio();

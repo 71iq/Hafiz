@@ -50,6 +50,7 @@ const mockDatabase = {
   runAsync: jest.fn(() => { throw new Error("Database writes forbidden in home fixture"); }),
 };
 const mockRouterPush = jest.fn();
+const mockPrefetch = jest.fn();
 let mockCards: CardsProps | undefined;
 let mockReview: ReviewProps | undefined;
 let mockFilter: FilterProps | undefined;
@@ -72,7 +73,7 @@ jest.mock("@react-navigation/native", () => {
   return { useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
 });
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockRouterPush, setParams: jest.fn() }),
+  useRouter: () => ({ push: mockRouterPush, prefetch: mockPrefetch, setParams: jest.fn() }),
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ getState: () => ({ type: "tab" }) }),
   router: { navigate: jest.fn() },
@@ -728,6 +729,27 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     }
   });
 
+  it("prepares the saved reader tab after Home settles without navigating", async () => {
+    const previous = mockSettings.viewMode;
+    mockSettings.viewMode = "page";
+    mockPrefetch.mockClear();
+    mockDatabase.getFirstAsync.mockImplementation(async (sql: string) =>
+      sql.includes("last_mushaf_position")
+        ? { value: JSON.stringify({ mode: "page", page: 300 }) }
+        : sql.includes("WHERE v2_page = ?")
+          ? { surah: 18, ayah: 54 }
+          : null,
+    );
+    try {
+      const view = await home({ openDecks: false });
+      await waitFor(() => expect(mockPrefetch).toHaveBeenCalledWith("/(tabs)/mushaf"));
+      expect(mockRouterPush).not.toHaveBeenCalled();
+      view.unmount();
+    } finally {
+      mockSettings.viewMode = previous;
+    }
+  });
+
   it("orders empty decks under More decks, handles reading entry points, and gates guest auth promo", async () => {
     jest.mocked(getDeckTodayStats).mockImplementation(async (_db, id) =>
       id === SMART_DECK_IDS.mutashabihat ? { ...ZERO, total: 5, newCount: 1 } : { ...ZERO },
@@ -751,6 +773,20 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     fireEvent.press(v2.getByText(s.continueReading));
     expect(consumePendingDeepLink()).toEqual({ surah: 7, ayah: 12 });
     v2.unmount();
+
+    mockDatabase.getFirstAsync.mockImplementation(async (sql: string) =>
+      sql.includes("last_mushaf_position")
+        ? { value: JSON.stringify({ mode: "page", page: 121 }) }
+        : sql.includes("FROM page_map")
+          ? { surah_start: 5, ayah_start: 77 }
+          : sql.includes("WHERE v2_page = ?")
+            ? { surah: 5, ayah: 78 }
+            : null,
+    );
+    const saved = await home({ openDecks: false });
+    fireEvent.press(saved.getByText(s.continueReading));
+    expect(consumePendingDeepLink()).toEqual({ surah: 5, ayah: 78 });
+    saved.unmount();
 
     mockAuthState.user = null;
     mockSyncConfigured = false;

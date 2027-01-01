@@ -11,6 +11,8 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { coalesceInFlight } from "@/lib/bounded-cache";
+import type { DatabaseExecutor } from "@/lib/database/types";
 import { useDatabase } from "@/lib/database/provider";
 import { loadJuzMap, loadPageMap, loadSurahs } from "@/lib/database/quran-metadata";
 import {
@@ -170,6 +172,93 @@ function buildPageData(
 
   return result;
 }
+
+type ReaderPages = {
+  pageData: PageData[];
+  surahMap: Map<number, SurahRow>;
+  pageRows: PageRow[];
+  juzRangeRows: JuzRangeRow[];
+};
+
+// Only immutable Quran data belongs here. The position is always read fresh by the reader.
+const prepared = new WeakMap<DatabaseExecutor, ReaderPages>();
+const preparing = new Map<DatabaseExecutor, Promise<ReaderPages>>();
+
+export function prepareReaderPages(db: DatabaseExecutor): Promise<ReaderPages> {
+  const cached = prepared.get(db);
+  if (cached) return Promise.resolve(cached);
+  return coalesceInFlight(preparing, db, async () => {
+    const [pages, ayahs, surahs, pageLines, juzRanges, pageWords] = await Promise.all([
+      loadPageMap(db),
+      db.getAllAsync<AyahRow>(
+        "SELECT surah, ayah, text_qcf2, text_uthmani, v2_page FROM quran_text ORDER BY surah, ayah",
+      ),
+      loadSurahs(db),
+      db.getAllAsync<PageLineRow>(
+        "SELECT page_number, line_number, line_type, is_centered, first_word_id, last_word_id, surah_number FROM page_lines ORDER BY page_number, line_number",
+      ),
+      loadJuzMap(db),
+      loadPageWordsData().catch((e) => {
+        console.warn("[PageMushaf] failed to load page words:", e);
+        return null;
+      }),
+    ]);
+
+    const map = new Map<number, SurahRow>();
+    for (const s of surahs) {
+      map.set(s.number, s);
+    }
+
+    // Group page lines by page number and compute globalWordOffset per page
+    const lineLookup = new Map<number, PageLineLayout[]>();
+    const offsetLookup = new Map<number, number>();
+
+    for (const row of pageLines) {
+      let lines = lineLookup.get(row.page_number);
+      if (!lines) {
+        lines = [];
+        lineLookup.set(row.page_number, lines);
+      }
+      lines.push({
+        line_number: row.line_number,
+        line_type: row.line_type,
+        is_centered: row.is_centered,
+        first_word_id: row.first_word_id,
+        last_word_id: row.last_word_id,
+        surah_number: row.surah_number,
+      });
+
+      // Track min first_word_id per page for offset calculation
+      if (typeof row.first_word_id === "number" && row.first_word_id > 0) {
+        const current = offsetLookup.get(row.page_number);
+        if (current === undefined || row.first_word_id - 1 < current) {
+          offsetLookup.set(row.page_number, row.first_word_id - 1);
+        }
+      }
+    }
+
+    const data = buildPageData(pages as PageRow[], ayahs, lineLookup, offsetLookup, pageWords);
+    const result = {
+      pageData: data,
+      surahMap: map,
+      pageRows: pages as PageRow[],
+      juzRangeRows: juzRanges as JuzRangeRow[],
+    };
+    // Retry incomplete or offline fallback layouts on the next open.
+    if (
+      data.length === 604 &&
+      ayahs.length === 6236 &&
+      map.size === 114 &&
+      pageWords?.length === 604 &&
+      data.every((page) => page.lineLayout?.length)
+    ) {
+      prepared.set(db, result);
+    }
+    return result;
+  });
+}
+
+const emptyPages: ReaderPages = { pageData: [], surahMap: new Map(), pageRows: [], juzRangeRows: [] };
 
 type Props = {
   currentPage?: number;
@@ -349,13 +438,14 @@ export function PageMushaf({
   const verticalLineHeightMultiplier = verticalAllowsLineWrap
     ? Math.max(1, Math.ceil((verticalTypography.fontSize * lineWidthScale) / Math.max(1, verticalLineWidth)))
     : 1;
-  const [pageData, setPageData] = useState<PageData[]>([]);
-  const [surahMap, setSurahMap] = useState<Map<number, SurahRow>>(new Map());
-  const [pageRows, setPageRows] = useState<PageRow[]>([]);
-  const [juzRangeRows, setJuzRangeRows] = useState<JuzRangeRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [result, setResult] = useState<{ db: DatabaseExecutor; pages: ReaderPages | null } | null>(() => {
+    const pages = prepared.get(db);
+    return pages ? { db, pages } : null;
+  });
+  const pages = result?.db === db ? result.pages : undefined;
+  const { pageData, surahMap, pageRows, juzRangeRows } = pages ?? emptyPages;
+  const loading = pages === undefined;
+  const loadFailed = pages === null;
   const initialPage = clampPage(requestedPage);
   const [currentPage, setCurrentPage] = useState(initialPage);
   const [detailAyah, setDetailAyah] = useState<{ surah: number; ayah: number } | null>(null);
@@ -414,79 +504,22 @@ export function PageMushaf({
   });
 
   useEffect(() => {
+    if (!loading) return;
     let cancelled = false;
-    async function loadData() {
-      try {
-        setLoading(true);
-        setLoadFailed(false);
-        const [pages, ayahs, surahs, pageLines, juzRanges, pageWords] = await Promise.all([
-          loadPageMap(db),
-          db.getAllAsync<AyahRow>(
-            "SELECT surah, ayah, text_qcf2, text_uthmani, v2_page FROM quran_text ORDER BY surah, ayah"
-          ),
-          loadSurahs(db),
-          db.getAllAsync<PageLineRow>(
-            "SELECT page_number, line_number, line_type, is_centered, first_word_id, last_word_id, surah_number FROM page_lines ORDER BY page_number, line_number"
-          ),
-          loadJuzMap(db),
-          loadPageWordsData().catch((e) => {
-            console.warn("[PageMushaf] failed to load page words:", e);
-            return null;
-          }),
-        ]);
+    prepareReaderPages(db).then(
+      (pages) => {
+        if (!cancelled) setResult({ db, pages });
+      },
+      (error: unknown) => {
         if (cancelled) return;
-
-        const map = new Map<number, SurahRow>();
-        for (const s of surahs) {
-          map.set(s.number, s);
-        }
-        setSurahMap(map);
-        setPageRows(pages as PageRow[]);
-        setJuzRangeRows(juzRanges as JuzRangeRow[]);
-
-        // Group page lines by page number and compute globalWordOffset per page
-        const lineLookup = new Map<number, PageLineLayout[]>();
-        const offsetLookup = new Map<number, number>();
-
-        for (const row of pageLines) {
-          let lines = lineLookup.get(row.page_number);
-          if (!lines) {
-            lines = [];
-            lineLookup.set(row.page_number, lines);
-          }
-          lines.push({
-            line_number: row.line_number,
-            line_type: row.line_type,
-            is_centered: row.is_centered,
-            first_word_id: row.first_word_id,
-            last_word_id: row.last_word_id,
-            surah_number: row.surah_number,
-          });
-
-          // Track min first_word_id per page for offset calculation
-          if (typeof row.first_word_id === "number" && row.first_word_id > 0) {
-            const current = offsetLookup.get(row.page_number);
-            if (current === undefined || row.first_word_id - 1 < current) {
-              offsetLookup.set(row.page_number, row.first_word_id - 1);
-            }
-          }
-        }
-
-        const data = buildPageData(pages as PageRow[], ayahs, lineLookup, offsetLookup, pageWords);
-        if (!cancelled) setPageData(data);
-      } catch (err) {
-        console.error("[PageMushaf] Failed to load data:", err);
-        if (!cancelled) setLoadFailed(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    void loadData();
+        console.error("[PageMushaf] Failed to load data:", error);
+        setResult({ db, pages: null });
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [db, loadAttempt]);
+  }, [db, loading]);
 
   const pageMetaMap = useMemo(() => {
     const meta = new Map<number, { surahNumber: number | null; surahName: string | null; juz: number | null }>();
@@ -766,11 +799,12 @@ export function PageMushaf({
 
   // Neighbouring page fonts load ahead in both modes, so a page scrolled into view is not a spinner.
   useEffect(() => {
+    loadQuranPageFont(quranFontStyle, currentPage).catch(console.warn);
     if (pageData.length === 0) return;
     const start = Math.max(1, currentPage - 2);
     const end = Math.min(pageData.length, currentPage + 2);
     for (let page = start; page <= end; page++) {
-      loadQuranPageFont(quranFontStyle, page).catch(console.warn);
+      if (page !== currentPage) loadQuranPageFont(quranFontStyle, page).catch(console.warn);
     }
     loadQuranPageFont(quranFontStyle, 1).catch(console.warn);
   }, [currentPage, pageData.length, quranFontStyle]);
@@ -1090,8 +1124,7 @@ export function PageMushaf({
     return (
       <QuranLoadError
         onRetry={() => {
-          setLoading(true);
-          setLoadAttempt((attempt) => attempt + 1);
+          setResult(null);
         }}
       />
     );
