@@ -417,7 +417,8 @@ export default function HomeScreen() {
       ] = await Promise.all([
         loadSurahNames(db),
         deckDependentReads,
-        getReflectionJourneySummary(db),
+        // SQLite serializes these reads. Let the daily queue finish before loading the journey.
+        deckDependentReads.then(() => getReflectionJourneySummary(db)),
         readUserSetting(db, GRACE_NOTE_SEEN_KEY),
         readUserSetting(db, ZAYT_RETURN_SEEN_KEY),
         readUserSetting(db, ELSEWHERE_BACK_SEEN_KEY),
