@@ -175,6 +175,7 @@ export function HomeReturnCards({
   uiLanguage,
   s,
   loadVersion,
+  onWelcomeReady,
   onZaytPresented,
   onStart,
   onOpenExcuse,
@@ -195,6 +196,7 @@ export function HomeReturnCards({
   uiLanguage: UILanguage;
   s: UIStrings;
   loadVersion: number;
+  onWelcomeReady: (episode: string) => void;
   onZaytPresented: () => void;
   onStart: () => void;
   onOpenExcuse: (reason?: ExcuseReason) => void;
@@ -239,6 +241,7 @@ export function HomeReturnCards({
             reminderChangesAllowed={!practiceSettingsLocked}
             elsewhereAvailable={!practiceSettingsLocked && (Platform.OS !== "web" || accountHonorsEngagementSettings(habit.settings))}
             zaytEventId={returnZaytEventId}
+            onReady={onWelcomeReady}
             onZaytPresented={onZaytPresented}
             onStart={onStart}
             onOpenExcuse={onOpenExcuse}

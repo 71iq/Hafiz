@@ -55,6 +55,7 @@ type Props = {
   elsewhereAvailable: boolean;
   /** The return episode's wave, or null once it played (10.3). */
   zaytEventId: string | null;
+  onReady?: (episode: LocalDate) => void;
   onZaytPresented?: () => void;
   /** Opens study.step, as the Study button does. */
   onStart: () => void;
@@ -125,6 +126,10 @@ export function WelcomeBackHomeCard(props: Props) {
 
   // Nothing renders until the episode's state is read, so the question never flashes and leaves.
   const loaded = state !== null && state.episode === episode ? state : null;
+  const { onReady } = props;
+  useEffect(() => {
+    if (loaded) onReady?.(loaded.episode);
+  }, [loaded, onReady]);
   if (!loaded) return null;
 
   const model = welcomeBackModel({

@@ -1362,9 +1362,12 @@ describe("welcome back model and WelcomeBackHomeCard (WP-05, LR-6)", () => {
     try {
       const week = { minimum: { pages: 0.5, minutes: 3 }, until: addDays(TODAY, 6), previous: { pages: 1, minutes: 5 } };
       const read = jest.spyOn(returnActions, "readWelcomeBackState").mockRejectedValueOnce(new Error("read"));
-      const failed = renderWelcome();
+      const onReady = jest.fn();
+      const failed = renderWelcome({ onReady });
+      expect(onReady).not.toHaveBeenCalled();
       fireEvent.press(await failed.view.findByText("Start with 5 minutes"));
       expect(failed.onStart).toHaveBeenCalledTimes(1);
+      expect(onReady).toHaveBeenCalledWith(EPISODE);
       expect(failed.view.queryByText(s["wb.ask"])).toBeNull();
       failed.view.unmount();
       read.mockRestore();
