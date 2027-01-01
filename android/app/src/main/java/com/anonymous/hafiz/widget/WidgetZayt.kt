@@ -49,7 +49,7 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
   DROOPY(R.drawable.hafiz_zayt_droopy, R.id.zayt_layer_droopy),
   PEEKING(R.drawable.hafiz_zayt_peeking, R.id.zayt_layer_peeking),
   UNEASY(R.drawable.hafiz_zayt_uneasy, R.id.zayt_layer_uneasy),
-  GULP(R.drawable.hafiz_zayt_gulp, R.id.zayt_layer_gulp),
+  HOURGLASS(R.drawable.hafiz_zayt_hourglass, R.id.zayt_layer_hourglass),
   BRACED(R.drawable.hafiz_zayt_braced, R.id.zayt_layer_braced),
   JOLTED(R.drawable.hafiz_zayt_jolted, R.id.zayt_layer_jolted),
   DASHING(R.drawable.hafiz_zayt_dashing, R.id.zayt_layer_dashing),
@@ -121,7 +121,7 @@ internal enum class WidgetZayt(val still: Int, private val layerId: Int) {
         "droopy" -> return DROOPY
         "peeking" -> return PEEKING
         "uneasy" -> return UNEASY
-        "gulp" -> return GULP
+        "hourglass" -> return HOURGLASS
         "braced" -> return BRACED
         "jolted" -> return JOLTED
         "dashing" -> return DASHING

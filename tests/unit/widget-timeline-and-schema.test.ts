@@ -195,7 +195,7 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     const options = { profile, zaytTalks: false, sleepMinutes: sleep * 60, days: [...history, ...days("done", "2026-11-22", "2026-11-22")], now: at(D, 6) };
     const alternate = ["wistful", "startled", "flustered"];
     const faces = ["worried", "anxious", "panicked", ...alternate,
-      "droopy", "peeking", "uneasy", "gulp", "braced", "jolted", "dashing", "frazzled"];
+      "droopy", "peeking", "uneasy", "hourglass", "braced", "jolted", "dashing", "frazzled"];
     for (const makeUp of [false, true]) {
       const input = makeUp ? { ...options, days: history } : options;
       const end = makeUp ? at(D, 12, 30) : at(D, sleep);
@@ -663,7 +663,7 @@ describe("Zayt's expression rotation", () => {
     expect(awake).toEqual(new Set(["bashful", "balance", "playful", "warm", "rest", "wave", "open", "glow"]));
     expect(deadlines).toEqual([
       new Set(["worried", "wistful", "droopy", "peeking", "uneasy"]),
-      new Set(["anxious", "startled", "gulp", "braced", "jolted"]),
+      new Set(["anxious", "startled", "hourglass", "braced", "jolted"]),
       new Set(["panicked", "flustered", "dashing", "frazzled"]),
     ]);
   });

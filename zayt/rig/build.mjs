@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { sharp, appAssets, androidRes, manifest, jobs, sha, out } from "../studio/common.mjs";
 import { sparkleAt, sparkTracks } from "../studio/spark-tracks.mjs";
 import { camera } from "../studio/capture.mjs";
-import { blend, rest, stillPose, sample, idlePose, practiceNames } from "../studio/poses.mjs";
+import { arrivalPose, stillPose, practicePoster, sample, idlePose, practiceNames } from "../studio/poses.mjs";
 
 const writer = createRequire(path.resolve(process.argv[2], "package.json"));
 const { buildScene, writeRiv } = await import(pathToFileURL(writer.resolve("rive-mcp-server/dist/rivWriter.js")));
@@ -212,7 +212,7 @@ await camera(
               idle.push(data);
               const arrival = [name === "rest" ? data : path.join(appAssets, tier, "A01_rest_pose.webp")];
               for (let i = 1; i < 6; i++)
-                arrival.push(await draw(blend(rest(), target, (1 - Math.cos((Math.PI * i) / 6)) / 2), "arrive_" + i));
+                arrival.push(await draw(arrivalPose(target, (1 - Math.cos((Math.PI * i) / 6)) / 2), "arrive_" + i));
               arrival.push(data);
               file = await writePerformance(id, size, [
                 { label: "Zayt", samples: idle, fps: 12, loop: true },
@@ -220,7 +220,14 @@ await camera(
                 { label: "leave", samples: [...arrival].reverse(), fps: 24 },
               ]);
             }
-            variants.set(variant, { data, file });
+            const keyPose = practicePoster(name, target);
+            const posterData =
+              keyPose === target
+                ? data
+                : await sharp(await draw(keyPose, "poster"))
+                    .webp({ lossless: true })
+                    .toBuffer();
+            variants.set(variant, { data: posterData, file });
           }
           const { data, file } = variants.get(variant);
           fs.writeFileSync(poster, data);

@@ -46,7 +46,7 @@
     <ProgressBar android:id="@+id/zayt_layer_droopy" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_droopy_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_peeking" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_peeking_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_uneasy" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_uneasy_loop"/>
-    <ProgressBar android:id="@+id/zayt_layer_gulp" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_gulp_loop"/>
+    <ProgressBar android:id="@+id/zayt_layer_hourglass" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_hourglass_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_braced" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_braced_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_jolted" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_jolted_loop"/>
     <ProgressBar android:id="@+id/zayt_layer_dashing" style="@style/HafizZaytMotion" android:indeterminateDrawable="@drawable/hafiz_zayt_dashing_loop"/>

@@ -30,7 +30,7 @@ function armSurface() {
   geometry.setIndex(indices);
   return geometry;
 }
-function shapeArm(mesh, sign, angle, heart, reach, wrist, { cheeks, palmX, palmY }) {
+function shapeArm(mesh, sign, angle, heart, reach, wrist, { cheeks, palmX, palmY, weight = 1 }, hand) {
   const anchor = point([sign * 0.846, 1.064, 0.09]),
     axis = point([sign * Math.sin(angle), -Math.cos(angle), 0.23]).normalize();
   const knots = [
@@ -64,6 +64,16 @@ function shapeArm(mesh, sign, angle, heart, reach, wrist, { cheeks, palmX, palmY
       v.lerp(point([sign * x, y, z]), cheeks);
     });
   }
+  if (hand) {
+    const { x, y, z, elbowX: elbow, elbowY: bottom } = hand;
+    const path = [
+      [sign * 0.736, 1.03, 0.16],
+      [sign * elbow, bottom, 0.49],
+      [sign * elbow * 0.48 + x * 0.52, bottom * 0.4 + y * 0.6, z * 0.91],
+      [x, y, z],
+    ];
+    path.forEach((v, i) => knots[i].lerp(point(v), weight));
+  }
   const curve = new THREE.CatmullRomCurve3(knots.map((v, i) => v.lerp(point(chest[i]), heart)));
   const coords = mesh.geometry.attributes.position;
   for (let row = 0; row <= armRings; row++) {
@@ -73,7 +83,10 @@ function shapeArm(mesh, sign, angle, heart, reach, wrist, { cheeks, palmX, palmY
     const side = point([0, 0, 1]).cross(tangent).normalize(),
       front = tangent.clone().cross(side);
     const cap = Math.min(1, ((1 - u) * curve.getLength()) / 0.155),
-      radius = (0.136 + 0.022 * Math.sin(u * Math.PI * 0.8) ** 2) * Math.sqrt(Math.max(0.00001, 1 - (1 - cap) ** 2));
+      radius =
+        (hand ? 1 + (hand.thickness - 1) * weight * Math.min(1, u * 1.5) : 1) *
+        (0.136 + 0.022 * Math.sin(u * Math.PI * 0.8) ** 2) *
+        Math.sqrt(Math.max(0.00001, 1 - (1 - cap) ** 2));
     for (let col = 0; col < armSides; col++) {
       const rad = (2 * Math.PI * col) / armSides,
         v = center
@@ -514,6 +527,16 @@ export function buildRig(scene) {
         0.182 + 0.034 * pose.feet + 0.15 * kick,
         0.28 + 0.48 * pose.feet,
       );
+      if (pose.steps) {
+        const [x, y, rot] = pose.steps[index];
+        const weight = pose.weight ?? 1;
+        const a = pose.lean,
+          c = Math.cos(a),
+          s = Math.sin(a);
+        const localY = (y - pose.root[1]) / scale;
+        foot.position.lerp(point([c * x + s * localY, -s * x + c * localY, 0.36]), weight);
+        foot.rotation.z += weight * (rot - a - foot.rotation.z);
+      }
     });
     arms.forEach((arm, index) => {
       const sign = index ? 1 : -1,
@@ -521,8 +544,19 @@ export function buildRig(scene) {
         heart = index ? 0 : pose.chest;
       const reach = pose.arms[index] === 29 ? 0 : pose.reach || 0;
       const wrist = ((pose.wrists?.[index] || 0) * Math.PI) / 180;
-      const signature = [angle, heart, reach, wrist, pose.cheeks, pose.palmX, pose.palmY].join(",");
-      if (signature !== previousArms[index]) shapeArm(arm, sign, angle, heart, reach, wrist, pose);
+      const hand = pose.hands?.[index];
+      const signature = [
+        JSON.stringify(hand),
+        pose.weight,
+        angle,
+        heart,
+        reach,
+        wrist,
+        pose.cheeks,
+        pose.palmX,
+        pose.palmY,
+      ].join(",");
+      if (signature !== previousArms[index]) shapeArm(arm, sign, angle, heart, reach, wrist, pose, hand);
       previousArms[index] = signature;
     });
     const night = style.variant === "dark" || style.variant === "amoled";

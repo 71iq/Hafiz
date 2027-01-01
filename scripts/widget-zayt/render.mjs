@@ -3,7 +3,7 @@
 import path from "node:path";
 import { camera } from "../../zayt/studio/capture.mjs";
 import { androidRes, cache, save, sharp } from "../../zayt/studio/common.mjs";
-import { blend, idlePose, sample, stillPose, routineNames } from "../../zayt/studio/poses.mjs";
+import { blend, idlePose, sample, stillPose, practicePoster, routineNames } from "../../zayt/studio/poses.mjs";
 
 const art = {
   idle: "hopeful",
@@ -63,7 +63,7 @@ const frame = (name) => name + "_hold";
 for (const name of Object.keys(art)) {
   // Only the selected poster sizes the ImageView. Use a smaller copy in the player:
   // the launcher can inflate every hidden ViewFlipper layer at once.
-  register(name, held(name), 500);
+  register(name, practicePoster(name, held(name)), 500);
   register(frame(name), held(name), routineNames.includes(name) ? 140 : reactions.has(name) ? 150 : 155);
 }
 function clip(name, frames, once = false) {
@@ -178,7 +178,7 @@ for (let i = 1; i < 17; i++) {
 }
 clip("wave", [...wave, [frame("welcome"), 1000]], true);
 
-// Start with the readable poster. Let a glance, gulp or flinch land early
+// Start with the readable poster. Let a glance, lift or flinch land early
 // enough to catch a short look at the launcher. Leave a longer rest between beats.
 for (const [name, times, delays] of [
   ["worried", [0.62, 1.12, 1.77], [780, 170, 610, 260, 2900]],
@@ -239,13 +239,13 @@ for (const name of reactions) {
 // use smaller frames, keeping the full-size static artwork and the 18 MiB ceiling.
 // Sample the same gesture as Home, including the return through its middle poses.
 for (const [name, times, delays] of [
-  ["playful", [0.66, 1.04, 1.56], [900, 190, 380, 170, 1900]],
-  ["droopy", [0.78, 1.26, 1.98], [840, 250, 640, 260, 2000]],
+  ["playful", [10 / 12, 18 / 12, 31 / 12], [900, 190, 380, 170, 1900]],
+  ["droopy", [6 / 12, 12 / 12, 19 / 12], [840, 250, 640, 260, 2000]],
   ["peeking", [0.63, 1.07, 1.65], [780, 160, 610, 230, 2010]],
   ["uneasy", [0.6, 1.19, 1.62], [800, 170, 490, 190, 2020]],
-  ["gulp", [0.64, 0.89, 1.42], [560, 160, 280, 320, 1940]],
-  ["braced", [0.63, 1.14, 1.7], [500, 170, 440, 210, 1780]],
-  ["jolted", [0.54, 0.76, 1.28], [540, 120, 240, 180, 1840]],
+  ["hourglass", [9 / 24, 21 / 24, 35 / 24], [560, 160, 280, 320, 1940]],
+  ["braced", [4 / 12, 8 / 12, 16 / 12], [500, 170, 440, 210, 1780]],
+  ["jolted", [4 / 12, 8 / 12, 13 / 12], [540, 120, 240, 180, 1840]],
   ["dashing", [0.44, 0.66, 1.08], [410, 110, 160, 140, 1550]],
   ["frazzled", [0.51, 0.91, 1.33], [410, 150, 170, 130, 1490]],
 ]) {

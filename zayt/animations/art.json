@@ -384,11 +384,11 @@
         "dark": "S/uneasy.webp",
         "amoled": "S/uneasy.webp"
       },
-      "gulp": {
-        "light": "S/gulp.webp",
-        "beige": "S/gulp.webp",
-        "dark": "S/gulp.webp",
-        "amoled": "S/gulp.webp"
+      "hourglass": {
+        "light": "S/hourglass.webp",
+        "beige": "S/hourglass.webp",
+        "dark": "S/hourglass.webp",
+        "amoled": "S/hourglass.webp"
       },
       "braced": {
         "light": "S/braced.webp",

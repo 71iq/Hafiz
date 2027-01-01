@@ -14,7 +14,7 @@ const HOUR = 60 * MINUTE;
 
 const expressionWindows = [
   [HOUR, ["flustered", "panicked", "dashing", "frazzled"], 1],
-  [2 * HOUR, ["startled", "anxious", "gulp", "braced", "jolted"], 2],
+  [2 * HOUR, ["startled", "anxious", "hourglass", "braced", "jolted"], 2],
   [4 * HOUR, ["wistful", "worried", "droopy", "peeking", "uneasy"], 1],
 ] as const;
 

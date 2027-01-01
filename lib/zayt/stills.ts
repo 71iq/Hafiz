@@ -52,7 +52,7 @@ export const STILLS = {
     droopy: { shared: require("../../assets/zayt/S/droopy.webp") as number },
     peeking: { shared: require("../../assets/zayt/S/peeking.webp") as number },
     uneasy: { shared: require("../../assets/zayt/S/uneasy.webp") as number },
-    gulp: { shared: require("../../assets/zayt/S/gulp.webp") as number },
+    hourglass: { shared: require("../../assets/zayt/S/hourglass.webp") as number },
     braced: { shared: require("../../assets/zayt/S/braced.webp") as number },
     jolted: { shared: require("../../assets/zayt/S/jolted.webp") as number },
     dashing: { shared: require("../../assets/zayt/S/dashing.webp") as number },

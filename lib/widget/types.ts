@@ -100,7 +100,7 @@ export const WIDGET_POSES = [
   "droopy",
   "peeking",
   "uneasy",
-  "gulp",
+  "hourglass",
   "braced",
   "jolted",
   "dashing",

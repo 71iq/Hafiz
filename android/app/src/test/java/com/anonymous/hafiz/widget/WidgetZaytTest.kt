@@ -48,7 +48,7 @@ class WidgetZaytTest {
       "droopy" to WidgetZayt.DROOPY,
       "peeking" to WidgetZayt.PEEKING,
       "uneasy" to WidgetZayt.UNEASY,
-      "gulp" to WidgetZayt.GULP,
+      "hourglass" to WidgetZayt.HOURGLASS,
       "braced" to WidgetZayt.BRACED,
       "jolted" to WidgetZayt.JOLTED,
       "dashing" to WidgetZayt.DASHING,

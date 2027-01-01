@@ -1098,7 +1098,7 @@ export function poseFamily(
     case "droopy":
     case "peeking":
     case "uneasy":
-    case "gulp":
+    case "hourglass":
     case "braced":
     case "jolted":
     case "dashing":

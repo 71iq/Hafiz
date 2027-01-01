@@ -28,7 +28,7 @@ export const POSTURES = {
   droopy: 24,
   peeking: 25,
   uneasy: 26,
-  gulp: 27,
+  hourglass: 27,
   braced: 28,
   jolted: 29,
   dashing: 30,
