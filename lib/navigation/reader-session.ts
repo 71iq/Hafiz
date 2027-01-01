@@ -48,7 +48,7 @@ export type ReaderPositionSession = {
   held: boolean;
 };
 
-export type ReaderPositionEvent = "restore-settled" | "explicit-jump" | "deliberate-move";
+export type ReaderPositionEvent = "restore-failed" | "restore-settled" | "explicit-jump" | "deliberate-move";
 
 export const INITIAL_POSITION_SESSION: ReaderPositionSession = {
   restoreSettled: false,
@@ -61,6 +61,8 @@ export function reducePositionSession(
   event: ReaderPositionEvent,
 ): ReaderPositionSession {
   switch (event) {
+    case "restore-failed":
+      return { ...session, held: true };
     case "restore-settled":
       return session.restoreSettled ? session : { ...session, restoreSettled: true };
     case "explicit-jump":

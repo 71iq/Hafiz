@@ -2,11 +2,13 @@ import React, { type ComponentProps } from "react";
 import { Dimensions } from "react-native";
 import { act, render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { writeUserSetting } from "@/lib/database/user-settings";
 import MushafScreen from "@/app/(tabs)/mushaf";
 import type { PageMushaf } from "@/components/mushaf/PageMushaf";
 import type { useSettings } from "@/lib/settings/context";
 
 type PageProps = ComponentProps<typeof PageMushaf>;
+const mockPageHistory: (number | undefined)[] = [];
 let mockPageProps: PageProps | undefined;
 let mockPagesLoaded = false;
 let mockSetPagesLoaded: ((loaded: boolean) => void) | null = null;
@@ -25,7 +27,7 @@ const mockDatabase = {
   getFirstAsync: jest.fn(async (sql: string, params?: unknown[]) => {
     if (sql === targetPageSQL && params?.[0] === 18 && params?.[1] === 84) return { v2_page: 303 };
     if (sql !== "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'") return mockForbidden(sql);
-    return null;
+    return { value: JSON.stringify({ mode: "page", page: 300 }) };
   }),
   runAsync: mockForbidden,
 };
@@ -106,6 +108,7 @@ jest.mock("@/components/mushaf/PageMushaf", () => {
   const R = jest.requireActual<typeof import("react")>("react");
   return {
     PageMushaf: (props: PageProps) => {
+      mockPageHistory.push(props.currentPage);
       mockPageProps = props;
       const { goToPageRef, onPageChange, currentPage } = props;
       const [loaded, setLoaded] = R.useState(mockPagesLoaded);
@@ -190,7 +193,30 @@ describe.each([
     });
   });
 
+    it("mounts the list at the saved page without rendering Al-Fatiha first", async () => {
+      mockPageHistory.length = 0;
+      render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      expect(mockPageHistory[0]).toBe(300);
+      expect(mockPageHistory).not.toContain(1);
+    });
+
+    it("does not replace a saved position with the fallback after a read error", async () => {
+      jest.mocked(writeUserSetting).mockClear();
+      mockDatabase.getFirstAsync.mockRejectedValueOnce(new Error("offline read failed"));
+      render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      expect(warnings).toHaveBeenCalledWith("[Mushaf] reading the saved position failed:", expect.any(Error));
+      warnings.mockClear();
+      expect(mockPageProps?.currentPage).toBe(1);
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(writeUserSetting).not.toHaveBeenCalled();
+    });
+
   it("opens the target ayah's page when the target arrives before the pages have loaded", async () => {
+    mockPageHistory.length = 0;
     mockPendingTarget = { surah: 18, ayah: 84 };
     render(<MushafScreen />, { wrapper: Wrapper });
     for (let i = 0; i < 5; i += 1) {
@@ -198,6 +224,7 @@ describe.each([
         jest.advanceTimersByTime(10);
       });
     }
+    expect(mockPageHistory[0]).toBe(303);
     expect(mockDatabase.getFirstAsync).toHaveBeenCalledWith(targetPageSQL, [18, 84]);
     expect(mockPageProps?.currentPage).toBe(303);
 

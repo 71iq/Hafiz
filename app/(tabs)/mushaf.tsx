@@ -239,6 +239,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   const tapRevealGuardUntilRef = useRef(0);
   const suspendFollowRef = useRef<() => void>(() => {});
   const onBeforeEnterFocusRef = useRef<() => void>(() => {});
+  const [initialTargetPending, setInitialTargetPending] = useState(false);
   const navigateToTargetRef = useRef<(target: MushafTarget, animated?: boolean) => void>(() => {});
 
   // Header slides/fades out AND collapses its height so the list fills the freed vertical space.
@@ -266,6 +267,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   // Hide mode: revealed ayahs (key to page) live here so virtualization never re-hides them.
   const [verseReveals, setVerseReveals] = useState<VerseReveals>(NO_VERSE_REVEALS);
   const [hifzEnabled, setHifzEnabled] = useState(false);
+  const [indexFailed, setIndexFailed] = useState(false);
   const [mushafIndex, setMushafIndex] = useState<MushafIndex | null>(null);
   const [verseTopAyah, setVerseTopAyah] = useState<{ surah: number; ayah: number } | null>(null);
   const isPageMode = viewMode === "page";
@@ -321,6 +323,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
         if (!cancelled) setMushafIndex(index);
       })
       .catch((e) => {
+        if (!cancelled) setIndexFailed(true);
         console.warn("[Mushaf] failed to load index:", e);
       });
     return () => {
@@ -506,6 +509,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   );
 
   const {
+    positionReady,
     markDeliberateMovement,
     arrival,
     startArrival,
@@ -529,6 +533,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
     topAyah,
     topAyahRef,
     mushafIndex,
+    indexFailed,
     readerOverlayOpen,
     tapRevealGuardUntilRef,
     goToPageRef,
@@ -608,6 +613,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
       resetHifzForNavigation();
       suspendFollowRef.current();
       setRetryTarget(null);
+      if (!positionReady && isPageMode) setInitialTargetPending(true);
       void scrollToTarget(target, animated, isCurrent)
         .then((result) => {
           // Measurement never confirmed the target: offer an explicit retry instead of guessing.
@@ -617,10 +623,13 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
           console.warn("[Mushaf] target navigation failed:", e);
         })
         .finally(() => {
-          if (isCurrent()) startArrival(target);
+          if (isCurrent()) {
+            setInitialTargetPending(false);
+            startArrival(target);
+          }
         });
     },
-    [pauseFocusAutoScroll, resetHifzForNavigation, scrollToTarget, startArrival],
+    [isPageMode, pauseFocusAutoScroll, positionReady, resetHifzForNavigation, scrollToTarget, startArrival],
   );
   navigateToTargetRef.current = navigateToTarget;
 
@@ -984,7 +993,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
     [displayedHighlightKey, fontSize, highlightedWord, verseHideMode, verseReveals],
   );
 
-  if (loading && !isPageMode) {
+  if (isPageMode ? !positionReady || initialTargetPending : loading) {
     return <MushafLoadingSkeleton />;
   }
 

@@ -40,6 +40,7 @@ export function useMushafPosition(params: {
   topAyah: { surah: number; ayah: number } | null;
   topAyahRef: MutableRefObject<{ surah: number; ayah: number } | null>;
   mushafIndex: MushafIndex | null;
+  indexFailed: boolean;
   readerOverlayOpen: boolean;
   tapRevealGuardUntilRef: MutableRefObject<number>;
   goToPageRef: MutableRefObject<((page: number) => void) | null>;
@@ -63,6 +64,7 @@ export function useMushafPosition(params: {
     topAyah,
     topAyahRef,
     mushafIndex,
+    indexFailed,
     readerOverlayOpen,
     tapRevealGuardUntilRef,
     goToPageRef,
@@ -125,6 +127,7 @@ export function useMushafPosition(params: {
   ownerRef.current = ownerId;
   // The saved position, read once so a jump can offer it back and hydration can apply it.
   const savedPositionRef = useRef<ReaderPosition | null>(null);
+  const readFailedRef = useRef(false);
   const [savedPositionLoaded, setSavedPositionLoaded] = useState(false);
   useEffect(() => {
     let active = true;
@@ -132,7 +135,10 @@ export function useMushafPosition(params: {
       .then((row) => {
         if (active) savedPositionRef.current = parseSavedPosition(row?.value);
       })
-      .catch((e) => console.warn("[Mushaf] reading the saved position failed:", e))
+      .catch((e) => {
+        if (active) readFailedRef.current = true;
+        console.warn("[Mushaf] reading the saved position failed:", e);
+      })
       .finally(() => {
         if (active) setSavedPositionLoaded(true);
       });
@@ -314,16 +320,23 @@ export function useMushafPosition(params: {
   // Restore the saved position once the reader's data is ready, converting it to the current view
   // (a saved page opens verse view at its first ayah, a saved ayah opens page view at its page). An
   // explicit target that already arrived wins, and hydration finishing later cannot move the reader.
+  const [positionReady, setPositionReady] = useState(false);
   const restoredOnceRef = useRef(false);
   useEffect(() => {
     if (restoredOnceRef.current) return;
-    if (!savedPositionLoaded || loading || !mushafIndex || (!isPageMode && !hasVerseItems)) return;
-    restoredOnceRef.current = true;
-    const settle = () => dispatchPosition("restore-settled");
+    if (!settingsLoaded || !savedPositionLoaded || loading || (!isPageMode && !hasVerseItems)) return;
     const saved = savedPositionRef.current;
+    // A saved page needs no index. Only conversion between reader modes has to wait.
+    if (saved && saved.mode !== viewMode && !mushafIndex && !indexFailed && !positionSessionRef.current.explicitTarget)
+      return;
+    restoredOnceRef.current = true;
+    setPositionReady(true);
+    const settle = () => dispatchPosition("restore-settled");
     const explicitWins = () =>
       !mayApplySavedPosition(positionSessionRef.current) || peekPendingDeepLink() !== null || queuedTargetRef.current !== null;
-    const position = saved ? positionForMode(mushafIndex, saved, viewMode) : null;
+    const position = saved?.mode === viewMode ? saved : saved && mushafIndex ? positionForMode(mushafIndex, saved, viewMode) : null;
+    // A fallback page after a failed read or conversion is not a new reading position.
+    if (!position && (saved || readFailedRef.current)) dispatchPosition("restore-failed");
     if (!position || explicitWins()) {
       settle();
       return;
@@ -354,6 +367,8 @@ export function useMushafPosition(params: {
     }, 150);
   }, [
     savedPositionLoaded,
+    settingsLoaded,
+    indexFailed,
     loading,
     hasVerseItems,
     findAyahIndex,
@@ -369,6 +384,7 @@ export function useMushafPosition(params: {
   ]);
 
   return {
+    positionReady,
     markDeliberateMovement,
     arrival,
     startArrival,
