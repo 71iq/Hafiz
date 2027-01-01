@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { toArabicNumber } from "@/lib/arabic";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import {
   Play,
   Layers,
@@ -34,7 +34,11 @@ import { interpolate, useStrings } from "@/lib/i18n/useStrings";
 import { Card } from "@/components/ui/Card";
 import { COMPACT_SCREEN_BOTTOM_INSET, Screen, ScreenScrollView } from "@/components/ui/ScreenContent";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { AchievementUnlockToast } from "@/components/achievements/AchievementUnlockToast";
+import { AchievementNotice } from "@/components/achievements/AchievementNotice";
+import { useAppActive } from "@/lib/ui/use-app-active";
+import { JUZ_UNLOCK, nextCelebration } from "@/lib/achievements/celebration";
+import { KHATM_KEY } from "@/lib/engagement/missed-moments";
+import { CELEBRATED_PREFIX } from "@/lib/habit/settings";
 import {
   getDeckTodayStats,
   getMemorizedAyahCardCount,
@@ -83,11 +87,11 @@ import {
 import { subscribeReviewActivity } from "@/lib/fsrs/review-events";
 import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { settledFreshness, subscribeSessionSettled } from "@/lib/engagement/session-end-hold";
-import { getUnseenUnlocks, markAchievementSeen, subscribeAchievementUnlocks } from "@/lib/achievements/queries";
+import { getUnseenUnlocks, markAchievementsSeen, subscribeAchievementUnlocks } from "@/lib/achievements/queries";
 import { ZaytAnimation } from "@/components/habit/ZaytAnimation";
 import { homeZaytHolder, isZaytLiveEvent, markZaytLiveEvent, markZaytPresented } from "@/lib/zayt/presentation";
 import type { AchievementUnlock } from "@/lib/achievements/types";
-import { streakAchievementTarget } from "@/lib/achievements/catalog";
+import { getAchievementDefinition, streakAchievementTarget } from "@/lib/achievements/catalog";
 import { getReflectionJourneySummary } from "@/lib/reflection-journey/queries";
 import { localizeReflectionJourneyText } from "@/lib/reflection-journey/schema";
 import { DESKTOP_CONTENT_MAX_WIDTH, VIEWPORT_BREAKPOINTS } from "@/lib/ui/viewport";
@@ -128,17 +132,12 @@ const ZAYT_RETURN_SEEN_KEY = "device_zayt_return_seen";
 /** B3-FIX C: the header's count width (0: under 100, 1: three digits, 2: four) at the last load. */
 const HEADER_DIGITS_KEY = "device_home_header_digits";
 const HEADER_NEEDS = [330, 370, 420] as const;
-/** A juz completed on this device; the duplicate first-juz badge and the aggregates get no Zayt. */
-const JUZ_UNLOCK = /^juz_\d{2}_completed$/;
 
 function juzZaytEventId(unlock: { achievementId: string; unlockedAt: string }): string {
   return `juz:${unlock.achievementId}:${unlock.unlockedAt}`;
 }
 
-/**
- * Home's achievement notices: the visible one stays first while newer unlocks queue behind it, so a
- * live unlock never replaces a notice the user has not seen yet.
- */
+/** Keep the front of the queue stable when a background read returns the same badges. */
 export function mergeUnlockQueue(current: readonly AchievementUnlock[], unseen: readonly AchievementUnlock[]): AchievementUnlock[] {
   const visible = current[0];
   const keepVisible = visible && unseen.some((unlock) => unlock.achievementId === visible.achievementId);
@@ -152,11 +151,21 @@ export function mergeUnlockQueue(current: readonly AchievementUnlock[], unseen: 
 export function unlocksBesideMoment(
   queue: readonly AchievementUnlock[],
   streakDays: number | null,
+  celebrated?: ReadonlySet<string>,
+  khatm = false,
 ): Readonly<{ shown: readonly AchievementUnlock[]; covered: readonly string[] }> {
-  if (streakDays === null) return { shown: queue, covered: [] };
+  const alreadyComplete = (khatm || celebrated?.has(KHATM_KEY)) && queue.some((entry) => entry.achievementId === "quran_complete");
   const covers = (unlock: AchievementUnlock) => {
     const target = streakAchievementTarget(unlock.achievementId);
-    return target !== null && target <= streakDays;
+    if (alreadyComplete && getAchievementDefinition(unlock.achievementId)?.category === "completion") return true;
+    if (target === null) return false;
+    if (streakDays !== null && target <= streakDays) return true;
+    // Achievements are lifetime records. A milestone of any run already shown counts.
+    if (!celebrated) return false;
+    for (const key of celebrated) {
+      if (key.startsWith(CELEBRATED_PREFIX) && /^\d{4}-\d{2}-\d{2}_\d+$/.test(key.slice(CELEBRATED_PREFIX.length)) && key.endsWith(`_${target}`)) return true;
+    }
+    return false;
   };
   return { shown: queue.filter((unlock) => !covers(unlock)), covered: queue.filter(covers).map((unlock) => unlock.achievementId) };
 }
@@ -318,7 +327,9 @@ export default function HomeScreen() {
   // undefined while loading; null when no reading position is saved yet.
   const [resume, setResume] = useState<{ surah: number; ayah: number; page: number } | null | undefined>(undefined);
   const [unlockQueue, setUnlockQueue] = useState<AchievementUnlock[]>([]);
-  const [dismissingUnlockId, setDismissingUnlockId] = useState<string | null>(null);
+  const screenFocused = useIsFocused();
+  const active = useAppActive();
+  const acknowledging = useRef(new Set<string>());
   const [retrying, setRetrying] = useState(false);
   // The local day the dashboard was loaded for, and when the next one starts.
   const loadedDay = useRef<string | null>(null);
@@ -352,7 +363,8 @@ export default function HomeScreen() {
     try {
       const unseen = await getUnseenUnlocks(db);
       if (mountedRef.current && load === latestUnlocksLoad.current) {
-        setUnlockQueue((current) => mergeUnlockQueue(current, unseen));
+        const pending = unseen.filter((entry) => !acknowledging.current.has(entry.achievementId));
+        setUnlockQueue((current) => mergeUnlockQueue(current, pending));
       }
     } catch (e) {
       console.warn(e);
@@ -610,7 +622,7 @@ export default function HomeScreen() {
     [fresh, loadData],
   );
 
-  // A live unlock waits behind the visible notice instead of replacing it.
+  // Publishing happens after commit. Group overlapping badges from that transaction.
   useEffect(
     () =>
       subscribeAchievementUnlocks((unlock) => {
@@ -731,6 +743,8 @@ export default function HomeScreen() {
     card: homeCard,
     failed: homeCardFailed,
     pending: homeCardPending,
+    celebrated,
+    refreshing: cardRefreshing,
     actions: homeCardActions,
   } = useHomeCard(
     db,
@@ -751,52 +765,45 @@ export default function HomeScreen() {
     { focused },
   );
 
-  // GR3: a moment on the streak card that celebrates a streak milestone stands for the old notice of
-  // the same run (streak_3 to streak_N): Home shows it once, the notice is kept as seen and stays on
-  // the achievements screen.
-  const momentStreakDays = homeCard?.model.moment?.streakDays ?? null;
-  const { shown: shownUnlocks, covered: coveredUnlocks } = useMemo(
-    () => unlocksBesideMoment(unlockQueue, momentStreakDays),
-    [unlockQueue, momentStreakDays],
+  // Wait for this visit's celebration keys. The session end may have shown a milestone
+  // while Home was mounted behind it, and the khatm has its own screen and du'a.
+  const moment = homeCard?.model.moment;
+  const eligible = unlockQueue.filter(({ achievementId }) =>
+    habit?.settings.showStreak !== false || streakAchievementTarget(achievementId) === null,
   );
-  const latestUnlock = shownUnlocks[0] ?? null;
-  const coveredUnlockIds = coveredUnlocks.join("|");
+  const { shown, covered } = unlocksBesideMoment(eligible, moment?.streakDays ?? null, celebrated, !!moment?.khatm);
+  const notice = nextCelebration(shown);
+  const visible = screenFocused && active && (!!habit || habitFailed) && !cardRefreshing && !homeCardPending &&
+    !showSearch && !filterDeckId && !reviewSettingsTarget && !deckCardsTarget && !habitBreakOpen && !linksStart && !toast;
+  const acknowledge = useCallback((key: string) => {
+    const ids = key.split("|").filter((id) => id && !acknowledging.current.has(id));
+    if (!ids.length) return;
+    latestUnlocksLoad.current += 1;
+    for (const id of ids) acknowledging.current.add(id);
+    setUnlockQueue((current) => current.filter((entry) => !ids.includes(entry.achievementId)));
+    void markAchievementsSeen(db, ids).catch((error) => {
+      console.warn(error);
+      if (mountedRef.current) setToast(s.achievementSaveFailed);
+    }).finally(() => {
+      for (const id of ids) acknowledging.current.delete(id);
+    });
+  }, [db, s.achievementSaveFailed]);
+  const coveredKey = covered.join("|");
   useEffect(() => {
-    if (!coveredUnlockIds) return;
-    const ids = coveredUnlockIds.split("|");
-    void Promise.all(ids.map((id) => markAchievementSeen(db, id)))
-      .then(() => setUnlockQueue((current) => current.filter((entry) => !ids.includes(entry.achievementId))))
-      .catch(console.warn);
-  }, [db, coveredUnlockIds]);
-  const dismissLatestUnlock = useCallback(() => {
-    if (!latestUnlock || dismissingUnlockId === latestUnlock.achievementId) return;
-    const achievementId = latestUnlock.achievementId;
-    setDismissingUnlockId(achievementId);
-    markAchievementSeen(db, achievementId)
-      .then(() => getUnseenUnlocks(db))
-      .then((unseen) => {
-        setUnlockQueue((current) =>
-          mergeUnlockQueue(
-            current.filter((entry) => entry.achievementId !== achievementId),
-            unseen.filter((entry) => entry.achievementId !== achievementId),
-          ),
-        );
-      })
-      .catch(console.warn)
-      .finally(() => {
-        setDismissingUnlockId((current) => (current === achievementId ? null : current));
-      });
-  }, [db, dismissingUnlockId, latestUnlock]);
+    if (visible && coveredKey) acknowledge(coveredKey);
+  }, [visible, coveredKey, acknowledge]);
+  const noticeKey = notice?.ids.join("|") ?? "";
+  const dismissNotice = useCallback(() => acknowledge(noticeKey), [acknowledge, noticeKey]);
   // 3.13: the reliability card's reason, owned here so Zayt stays away while it shows (5.7).
   const reliability = useReliabilityIssue(db, habit?.today ?? null);
   // 5.2, one Zayt per screen: the welcome-back card, then a juz notice, then the streak card's still.
   const zaytHolder = homeZaytHolder({
     showZayt,
     welcomeBack: welcomeBack !== null,
-    juzNotice: !!latestUnlock && JUZ_UNLOCK.test(latestUnlock.achievementId),
+    juzNotice: !!notice?.juz && visible,
     reliabilityCard: reliability.issue !== null,
   });
-  const juzZaytId = latestUnlock && zaytHolder === "juz" ? juzZaytEventId(latestUnlock) : null;
+  const juzZaytId = notice?.juz && zaytHolder === "juz" ? juzZaytEventId(notice.juz) : null;
 
   const dismissGraceNote = useCallback(() => {
     const seen = habit?.recentGraceDay;
@@ -1039,28 +1046,6 @@ export default function HomeScreen() {
             // Hold the card's place while it loads, so the content below does not jump down.
             <Skeleton testID="home-streak-card-pending" isDark={isDark} height={64} borderRadius={24} className="mt-4" accessibilityElementsHidden />
           )}
-          {/* H2: a notice read after the dashboard (an unlock, a reminder) comes below the streak card,
-              so its arrival never pushes the card down on a cold start. */}
-          {latestUnlock && (
-            <AchievementUnlockToast
-              unlock={latestUnlock}
-              zayt={
-                juzZaytId ? (
-                  <ZaytAnimation
-                    tier="M"
-                    animation="A15"
-                    reward={{ kind: "glint", enabled: habit?.settings.zaytSounds === true }}
-                    height={112}
-                    presentationId={isZaytLiveEvent(juzZaytId) ? juzZaytId : null}
-                    lifetimeTier={returnFacts ? lifetimeTier(returnFacts.lifetime) : undefined}
-                  />
-                ) : null
-              }
-              moreCount={shownUnlocks.length - 1}
-              onDismiss={dismissLatestUnlock}
-              onOpen={() => router.navigate({ pathname: "/(tabs)/progress", params: { achievements: "1" } } as Href)}
-            />
-          )}
           {/* NOT-03: the in-app reminder, on web and while native notifications are off. Its Start opens
               the same plan-aware route as a notification tap (lib/notifications/reminder-route). */}
           <WirdReminderBanner
@@ -1215,6 +1200,27 @@ export default function HomeScreen() {
         ) : null}
       </ScreenScrollView>
 
+      {visible && notice && (
+        <AchievementNotice
+          key={notice.unlock.achievementId}
+          id={notice.unlock.achievementId}
+          zayt={
+            juzZaytId ? (
+              <ZaytAnimation
+                tier="M"
+                animation="A15"
+                reward={{ kind: "glint", enabled: habit?.settings.zaytSounds === true }}
+                height={112}
+                presentationId={isZaytLiveEvent(juzZaytId) ? juzZaytId : null}
+                lifetimeTier={returnFacts ? lifetimeTier(returnFacts.lifetime) : undefined}
+              />
+            ) : null
+          }
+          moreCount={notice.moreCount}
+          onDismiss={dismissNotice}
+          onOpen={() => router.navigate({ pathname: "/(tabs)/progress", params: { achievements: "1" } } as Href)}
+        />
+      )}
       <HomeModals
         db={db}
         uiLanguage={uiLanguage}

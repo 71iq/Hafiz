@@ -73,11 +73,13 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
   achievement("first_deck_created", "reviews", "layers", "common"),
   ...[100, 500, 1000, 5000].map((target, i) => achievement(`reviews_${target}`, "reviews", "star", TIERED_RARITIES[i], target)),
   ...[3, 7, 30, 100].map((target, i) => achievement(`streak_${target}`, "streaks", "flame", TIERED_RARITIES[i], target)),
+  achievement("streak_365", "streaks", "flame", "legendary", 365),
   achievement("first_surah_completed", "completion", "book", "rare"),
   achievement("first_juz_completed", "completion", "layers", "rare"),
   ...juzAchievements,
   achievement("five_juz_completed", "completion", "trophy", "epic", 5),
   achievement("ten_juz_completed", "completion", "trophy", "epic", 10),
+  achievement("fifteen_juz_completed", "completion", "trophy", "legendary", 15),
   achievement("quran_complete", "completion", "sparkle", "legendary", 30),
   achievement("longest_ayah_reviewed", "reviews", "book", "rare"),
   achievement("first_private_note", "notes", "note", "common", 1, { payloadPolicy: privateSummary }),
@@ -94,7 +96,7 @@ export function getAchievementDefinition(id: string): AchievementDefinition | un
   return ACHIEVEMENT_BY_ID.get(id);
 }
 
-/** The streak length a streak badge (streak_3 to streak_100) stands for, or null for any other badge. */
+/** The streak length a streak badge (streak_3 to streak_365) stands for, or null for any other badge. */
 export function streakAchievementTarget(achievementId: string): number | null {
   const match = /^streak_(\d+)$/.exec(achievementId);
   return match ? Number(match[1]) : null;

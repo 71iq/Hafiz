@@ -416,18 +416,6 @@ describe("UI, settings, and RTL source contracts", () => {
       { contain: ['style={{ direction: "ltr", flexDirection: isRTL ? "row-reverse" : "row" }}'] },
     ],
     [
-      "AchievementUnlockToast uses MirroredRow and manropeStyle without flex-wrap clipping",
-      "components/achievements/AchievementUnlockToast.tsx",
-      {
-        contain: [
-          "<MirroredRow dir={dir}",
-          'className="flex-shrink text-charcoal dark:text-neutral-100"',
-          'manropeStyle(14, "bold", { lineHeight: 20 })',
-        ],
-        notContain: ["flex-wrap"],
-      },
-    ],
-    [
       "Progress logical-start alignment without mirror transforms",
       "components/ui/Progress.tsx",
       {

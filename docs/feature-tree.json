@@ -644,10 +644,10 @@
         },
         {
           "id": "home.achievement",
-          "title": "Achievement announcements",
+          "title": "Four-second achievement notice, milestone dialog or full-screen celebration",
           "kind": "widget",
           "cases": ["HOME-04"],
-          "uses": ["wird.zayt"],
+          "uses": ["wird.zayt", "shared.overlay", "progress.achievements"],
           "native": false,
           "children": []
         },
@@ -1211,7 +1211,7 @@
         },
         {
           "id": "wird.khatm",
-          "title": "The whole Quran memorized on its own screen",
+          "title": "The whole Quran memorized on its own screen with a one-time golden halo",
           "kind": "widget",
           "cases": ["WIRD-29"],
           "uses": ["wird.zayt", "wird.sessioncards"],
@@ -1660,7 +1660,7 @@
         },
         {
           "id": "progress.achievements",
-          "title": "All achievements sheet",
+          "title": "All achievements including 15 mastered juz and a 365-day streak",
           "kind": "widget",
           "cases": ["PROGRESS-04"],
           "uses": ["shared.overlay"],
