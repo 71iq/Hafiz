@@ -7,8 +7,8 @@ import { isReaderTapClaimed, releaseReaderTap } from "@/lib/mushaf/reader-tap-gu
 const USER_SCROLL_INPUT_WINDOW_MS = 2500;
 // Matches the ayah marker delayLongPress in MushafPage, so a press that selects an ayah never also toggles chrome.
 const LONG_PRESS_MS = 300;
-// Downward scrolling hides the controls only after this much travel, so small adjustments do not flicker them.
-const CHROME_HIDE_SCROLL_PX = 24;
+// Require sustained movement in either direction before changing controls.
+const CHROME_TRAVEL_PX = 24;
 // A press that moves less than this is a tap (it clears an arrival wash); more is a scroll.
 const TAP_SLOP_PX = 8;
 const SCROLL_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "]);
@@ -78,7 +78,7 @@ export function useMushafChromeGestures(params: {
   const readingAreaRef = useRef<View>(null);
   const touchStartRef = useRef<{ x: number; y: number; at?: number } | null>(null);
   const lastUserScrollInputRef = useRef(0);
-  const downwardTravelRef = useRef(0);
+  const travelRef = useRef(0);
   const screenTapStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -117,31 +117,32 @@ export function useMushafChromeGestures(params: {
       }
       const dy = y - lastScrollYRef.current;
       const now = Date.now();
-      if (Math.abs(dy) > 8 && now - lastUserScrollInputRef.current < USER_SCROLL_INPUT_WINDOW_MS) {
-        suspendFollowRef.current();
-      }
-      if (now <= tapRevealGuardUntilRef.current || Math.abs(dy) > windowHeight) {
-        lastScrollYRef.current = y;
-        downwardTravelRef.current = 0;
+      lastScrollYRef.current = y;
+      const ownScroll = now - lastUserScrollInputRef.current < USER_SCROLL_INPUT_WINDOW_MS;
+      if (ownScroll && Math.abs(dy) > 8) suspendFollowRef.current();
+      if (!ownScroll || now <= tapRevealGuardUntilRef.current || Math.abs(dy) > windowHeight) {
+        travelRef.current = 0;
         return;
       }
-      const ownScroll = now - lastUserScrollInputRef.current < USER_SCROLL_INPUT_WINDOW_MS;
-      if (ownScroll && dy !== 0) markDeliberateMovement();
-      if (dy < -8) {
-        downwardTravelRef.current = 0;
-        setChromeVisible(true);
-      } else if (dy > 0 && ownScroll) {
-        downwardTravelRef.current += dy;
-        if (downwardTravelRef.current >= CHROME_HIDE_SCROLL_PX) {
-          downwardTravelRef.current = 0;
-          setChromeVisible(false);
-        }
-      } else if (dy < 0) {
-        downwardTravelRef.current = 0;
+      if (dy === 0) return;
+      markDeliberateMovement();
+      const previous = travelRef.current;
+      travelRef.current = previous * dy < 0 ? dy : previous + dy;
+      if (Math.abs(travelRef.current) >= CHROME_TRAVEL_PX) {
+        travelRef.current = 0;
+        if (chromeVisible !== dy < 0) setChromeVisible(dy < 0);
       }
-      lastScrollYRef.current = y;
     },
-    [focusModeActive, lastScrollYRef, markDeliberateMovement, setChromeVisible, suspendFollowRef, tapRevealGuardUntilRef, windowHeight],
+    [
+      chromeVisible,
+      focusModeActive,
+      lastScrollYRef,
+      markDeliberateMovement,
+      setChromeVisible,
+      suspendFollowRef,
+      tapRevealGuardUntilRef,
+      windowHeight,
+    ],
   );
 
   // A short tap on empty reading space shows or hides the controls at every width.

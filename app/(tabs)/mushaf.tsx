@@ -996,7 +996,12 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
         <ChromeAnimatedView
           pointerEvents={chromeVisible ? "auto" : "none"}
           {...(!chromeVisible && hiddenChromeProps)}
-          style={[pageHeaderOverlayStyle, headerAnimStyle]}
+          style={[
+            pageHeaderOverlayStyle,
+            headerAnimStyle,
+            // Keep the vertical list at a fixed origin while the toolbar fades into the surah band.
+            isPageMode && pageScroll === "vertical" && measuredHeaderH ? { minHeight: measuredHeaderH } : null,
+          ]}
         >
           <View
             onLayout={onHeaderLayout}
