@@ -3,6 +3,7 @@
  * when it ends, how it can still be recovered, the phase of the day and how far a surface may
  * escalate. No countdown: surfaces name clock times only (D-60).
  */
+import { parseDateDays } from "@/lib/habit/dates";
 import type { HabitSnapshot } from "@/lib/habit/snapshot";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import { isStakeKind, type EveningKind } from "@/lib/engagement/evening";
@@ -12,9 +13,9 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 const expressionWindows = [
-  [HOUR, "panicked", "flustered"],
-  [2 * HOUR, "anxious", "startled"],
-  [4 * HOUR, "worried", "wistful"],
+  [HOUR, ["flustered", "panicked", "dashing", "frazzled"], 1],
+  [2 * HOUR, ["startled", "anxious", "hourglass", "braced", "jolted"], 2],
+  [4 * HOUR, ["wistful", "worried", "droopy", "peeking", "uneasy"], 1],
 ] as const;
 
 /** Both Home and the widget must wake at each expression change, even on a quiet evening. */
@@ -41,10 +42,13 @@ export function deadlineExpression(
   const cutoff = kind === "make_up_open" ? times.cutoffToday : times.sleepDayAt;
   const left = cutoff.getTime() - at.getTime();
   if (left <= 0) return null;
-  // Each opportunity has one cast of expressions. A make-up morning changes
-  // the acting without changing yesterday's stake or adding a fourth alarm.
-  const alternate = (snapshot.streak.length % 2 === 1) !== (kind === "make_up_open");
-  return expressionWindows.find(([window]) => left <= window)?.[alternate ? 2 : 1] ?? null;
+  // Stable across languages, reloads and launcher sizes. Each stride visits the
+  // full cast before repeating. A make-up uses a different face on the same date.
+  const band = expressionWindows.find(([window]) => left <= window);
+  if (!band) return null;
+  const [, faces, stride] = band;
+  const index = parseDateDays(times.date) * stride + (kind === "make_up_open" ? 1 : 0);
+  return faces[index % faces.length];
 }
 
 /** Phases while today is the target, and while yesterday's make-up is. */

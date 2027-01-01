@@ -359,6 +359,60 @@
         "beige": "S/flustered.webp",
         "dark": "S/flustered.webp",
         "amoled": "S/flustered.webp"
+      },
+      "playful": {
+        "light": "S/playful.webp",
+        "beige": "S/playful.webp",
+        "dark": "S/playful.webp",
+        "amoled": "S/playful.webp"
+      },
+      "droopy": {
+        "light": "S/droopy.webp",
+        "beige": "S/droopy.webp",
+        "dark": "S/droopy.webp",
+        "amoled": "S/droopy.webp"
+      },
+      "peeking": {
+        "light": "S/peeking.webp",
+        "beige": "S/peeking.webp",
+        "dark": "S/peeking.webp",
+        "amoled": "S/peeking.webp"
+      },
+      "uneasy": {
+        "light": "S/uneasy.webp",
+        "beige": "S/uneasy.webp",
+        "dark": "S/uneasy.webp",
+        "amoled": "S/uneasy.webp"
+      },
+      "hourglass": {
+        "light": "S/hourglass.webp",
+        "beige": "S/hourglass.webp",
+        "dark": "S/hourglass.webp",
+        "amoled": "S/hourglass.webp"
+      },
+      "braced": {
+        "light": "S/braced.webp",
+        "beige": "S/braced.webp",
+        "dark": "S/braced.webp",
+        "amoled": "S/braced.webp"
+      },
+      "jolted": {
+        "light": "S/jolted.webp",
+        "beige": "S/jolted.webp",
+        "dark": "S/jolted.webp",
+        "amoled": "S/jolted.webp"
+      },
+      "dashing": {
+        "light": "S/dashing.webp",
+        "beige": "S/dashing.webp",
+        "dark": "S/dashing.webp",
+        "amoled": "S/dashing.webp"
+      },
+      "frazzled": {
+        "light": "S/frazzled.webp",
+        "beige": "S/frazzled.webp",
+        "dark": "S/frazzled.webp",
+        "amoled": "S/frazzled.webp"
       }
     },
     "M": {

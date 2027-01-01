@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildReactionProps } from "./reaction-props.mjs";
 import { propStudio } from "./props.mjs";
 import { buildRig } from "./model.mjs";
 
@@ -16,6 +17,7 @@ const scene = new THREE.Scene(),
 const renderProp = propStudio();
 const camera = new THREE.OrthographicCamera(-2, 2, 4.08, -0.09, 0.01, 20);
 camera.position.z = 8;
+const showReactionProps = buildReactionProps(scene);
 window.setup = (width, height) => {
   renderer.setSize(width, height, false);
   camera.right = ((camera.top - camera.bottom) * width) / height / 2;
@@ -33,6 +35,7 @@ window.sample = (pose, style) => {
   if (style.prop) renderProp(renderer, style.prop, style.variant);
   else {
     apply(pose, style);
+    showReactionProps(pose);
     renderer.render(scene, camera);
   }
   return renderer.domElement.toDataURL("image/png").split(",")[1];

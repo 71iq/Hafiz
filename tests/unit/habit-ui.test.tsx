@@ -408,14 +408,14 @@ describe("WirdStreakCard and Home streak card model (WP-06, WP-07, WP-21)", () =
     const settings = overview(days).settings;
     const late = 22 * 60 + 30;
     const urgent = cardAt(days, late).model.zayt!;
-    expect(urgent.art).toBe("panicked");
+    expect(urgent.art).toBe("dashing");
     const quiet = cardAt(days, late, { context: { showDeadline: false } }).model.zayt!;
-    expect(quiet.art).not.toBe("panicked");
+    expect(quiet.art).not.toBe(urgent.art);
     expect(quiet.slot).toBe(urgent.slot);
     expect(quiet.speech).toEqual(urgent.speech);
     for (const choice of [{ calmEvenings: true }, { showStreak: false }, { profile: "child" as const }]) {
       const card = cardAt(days, late, { settings: { ...settings, ...choice } });
-      expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered"]).not.toContain(card.model.zayt?.art);
+      expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered", "droopy", "peeking", "uneasy", "hourglass", "braced", "jolted", "dashing", "frazzled"]).not.toContain(card.model.zayt?.art);
     }
     const protectedDay = cardAt(twelve, late, { context: { storedEvening: "graceStake" } });
     expect(protectedDay.model.zayt?.art).toBe("focused");

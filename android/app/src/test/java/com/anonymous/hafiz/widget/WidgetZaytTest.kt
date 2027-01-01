@@ -44,7 +44,15 @@ class WidgetZaytTest {
 
   @Test fun deadlineFacesRespectThePoseInThePublishedTimeline() {
     for ((pose, expected) in mapOf("worried" to WidgetZayt.WORRIED, "anxious" to WidgetZayt.ANXIOUS, "panicked" to WidgetZayt.PANICKED,
-      "wistful" to WidgetZayt.WISTFUL, "startled" to WidgetZayt.STARTLED, "flustered" to WidgetZayt.FLUSTERED)) {
+      "wistful" to WidgetZayt.WISTFUL, "startled" to WidgetZayt.STARTLED, "flustered" to WidgetZayt.FLUSTERED,
+      "droopy" to WidgetZayt.DROOPY,
+      "peeking" to WidgetZayt.PEEKING,
+      "uneasy" to WidgetZayt.UNEASY,
+      "hourglass" to WidgetZayt.HOURGLASS,
+      "braced" to WidgetZayt.BRACED,
+      "jolted" to WidgetZayt.JOLTED,
+      "dashing" to WidgetZayt.DASHING,
+      "frazzled" to WidgetZayt.FRAZZLED)) {
       assertEquals(expected, art("open_day", "steady", pose))
       assertEquals(expected, art("make_up", "calm", pose))
       assertEquals(expected, art("open_evening", "last", pose))
@@ -59,7 +67,7 @@ class WidgetZaytTest {
 
   @Test fun distinctPosesReachDistinctStillsAndMotionLayersWithinEachLevel() {
     for ((level, poses) in mapOf(
-      "calm" to listOf("rest", "wave", "warm", "open", "glow", "bashful", "balance"),
+      "calm" to listOf("rest", "wave", "warm", "open", "glow", "bashful", "balance", "playful"),
       "steady" to listOf("warm", "open", "glow"),
       "eager" to listOf("eager", "bounce_up", "lean_in"),
     )) {

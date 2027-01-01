@@ -947,7 +947,11 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
     for (const c of [active, missed]) {
       const times = c.home(c.now).card.en.times;
       const cutoff = c === active ? times.sleepDayAt : times.cutoffToday;
-      for (const [hours, pair] of [[4, ["worried", "wistful"]], [2, ["anxious", "startled"]], [1, ["panicked", "flustered"]]] as const) {
+      for (const [hours, pair] of [
+        [4, ["worried", "wistful", "droopy", "peeking", "uneasy"]],
+        [2, ["anxious", "startled", "hourglass", "braced", "jolted"]],
+        [1, ["panicked", "flustered", "dashing", "frazzled"]],
+      ] as const) {
         const at = new Date(cutoff.getTime() - hours * 60 * MINUTE);
         const prior = new Date(at.getTime() - 1000);
         const earlier = c.home(prior).card.en;
@@ -962,11 +966,11 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
           expect(c.home(at).card[language].model.zayt?.art).toBe(face);
         }
       }
-      expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered"]).not.toContain(c.home(cutoff).card.en.model.zayt?.art);
+      expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered", "droopy", "peeking", "uneasy", "hourglass", "braced", "jolted", "dashing", "frazzled"]).not.toContain(c.home(cutoff).card.en.model.zayt?.art);
     }
     const child = buildCase({ ...byId("probe-streak2"), profile: "child" });
     const late = new Date(child.home(child.now).card.en.times.sleepDayAt.getTime() - 30 * MINUTE);
-    expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered"]).not.toContain(child.home(late).card.en.model.zayt?.art);
+    expect(["worried", "anxious", "panicked", "wistful", "startled", "flustered", "droopy", "peeking", "uneasy", "hourglass", "braced", "jolted", "dashing", "frazzled"]).not.toContain(child.home(late).card.en.model.zayt?.art);
   });
 
   it("WP-06: Home Zayt mood matches widget, London winter stake/nonstake, milestone homeNextChange, 5 opens, month impossible, earnback & LS-E", () => {
@@ -1122,7 +1126,7 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
 
     const poses: readonly string[] = WIDGET_POSES;
     const scenes: readonly string[] = WIDGET_SCENES;
-    for (const face of ["worried", "anxious", "panicked", "wistful", "startled", "flustered"] as const) {
+    for (const face of ["worried", "anxious", "panicked", "wistful", "startled", "flustered", "droopy", "peeking", "uneasy", "hourglass", "braced", "jolted", "dashing", "frazzled"] as const) {
       expect(poses).toContain(face);
       expect(poseFamily(face)).toBe("deadline");
     }

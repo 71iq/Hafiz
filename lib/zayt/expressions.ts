@@ -1,4 +1,10 @@
+import { parseDateDays, type LocalDate } from "@/lib/habit/dates";
 import type { Phase } from "@/lib/engagement/deadline";
+
+/** The dawn trick alternates daily. It never replaces a first-session or earned pose. */
+export function morningTrick(date: LocalDate) {
+  return parseDateDays(date) % 2 === 0 ? "balance" : "playful";
+}
 
 /** The two surfaces use the same local phase. No new alarms or extra check-ins. */
 export function firstHello(phase: Phase | null, hour: number) {

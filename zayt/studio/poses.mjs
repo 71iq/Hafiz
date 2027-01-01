@@ -277,6 +277,18 @@ function actionPose(job, t) {
   return p;
 }
 // The same poses drive the widget, static cards and the keyed transitions.
+// Short gestures shared by Home and the launcher. Keep the silhouette legible in a still.
+export const routineNames = [
+  "playful",
+  "droopy",
+  "peeking",
+  "uneasy",
+  "hourglass",
+  "braced",
+  "jolted",
+  "dashing",
+  "frazzled",
+];
 export const practiceNames = [
   "attentive",
   "focused",
@@ -294,6 +306,7 @@ export const practiceNames = [
   "wistful",
   "startled",
   "flustered",
+  ...routineNames,
 ];
 export const stillNames = [
   "rest",
@@ -312,11 +325,83 @@ export const stillNames = [
   "shimmer_halo",
   "milestone",
 ];
+// Posters preserve the key gesture even when motion is disabled. The loop itself
+// starts in anticipation and ends on that same frame.
+const posterTimes = { playful: 10 / 12, droopy: 7 / 12, hourglass: 21 / 24, braced: 7 / 12, jolted: 8 / 12 };
+export function practicePoster(name, start = stillPose(name)) {
+  return Object.hasOwn(posterTimes, name) ? gesture(name, posterTimes[name]) : start;
+}
+
 export function stillPose(name) {
+  if (Object.hasOwn(posterTimes, name)) return gesture(name, 0);
   const p = rest();
   if (["wistful", "anxious", "startled", "panicked", "flustered"].includes(name)) p.face.eyeScale = 1.05;
   switch (name) {
     case "rest":
+      break;
+    case "peeking":
+      p.cheeks = 1;
+      p.palmX = 0.38;
+      p.palmY = 1.19;
+      p.lean = -7 * rad;
+      p.root = [-0.11, 0.04, 0];
+      p.fullness = 1.1;
+      p.twig = 11;
+      Object.assign(p.face, {
+        eyeOpen: 1.05, eyeY: 0.11, wet: 0.69, browHeight: 0.11, browTilt: -0.104,
+        smile: -0.77, mouthCurve: -0.65, emphasis: 1,
+      });
+      break;
+    case "uneasy":
+      // Half a step forward, then a second thought.
+      p.spin = -0.23;
+      p.lean = -9 * rad;
+      p.root = [-0.14, 0.033, 0];
+      p.arms = [95, 33];
+      p.wrists[0] = -36;
+      p.reach = 0.74;
+      p.kick[1] = 0.91;
+      p.twig = 24;
+      Object.assign(p.face, {
+        eyeY: 0.025, gaze: 0.085, eyeOpen: 0.9, browLift: 0.093, browTilt: -0.084,
+        browHeight: 0.018, roundMouth: 0.88, gape: 0.08, smile: -0.47, emphasis: 0.92,
+      });
+      break;
+    case "dashing":
+      p.trails = dashTrails(0);
+      p.size = 0.91;
+      // A long stride, a trailing hand, and a sprig swept back by the rush.
+      p.lean = -17 * rad;
+      p.root = [-0.278, 0.163, 0];
+      p.kick = [0.95, 0.22];
+      p.spin = 0.22;
+      p.twig = 55;
+      p.leaf = 30;
+      p.spray = 1.04;
+      openArms(p, 105, 35, 0.97);
+      p.wrists = [19, 35];
+      stretch(p, -0.066);
+      Object.assign(p.face, {
+        emphasis: 1, eyeScale: 1.09, eyeY: 0.086, sclera: 0.95, gaze: 0.075,
+        browHeight: 0.15, browTilt: -0.113, roundMouth: 1, gape: 1.37, smile: 0, blush: 0.64,
+      });
+      break;
+    case "frazzled":
+      p.cheeks = 1;
+      p.palmX = 0.69;
+      p.palmY = 1.32;
+      p.sweat = 1.09;
+      p.spray = 0.76;
+      p.surprise = 1.12;
+      p.feet = 0.8;
+      p.sit = 0.41;
+      p.twig = -24;
+      p.leafFollower = -28;
+      stretch(p, -0.129);
+      Object.assign(p.face, {
+        emphasis: 1, eyeScale: 1.14, squeeze: 1, eyeY: 0.105, browHeight: 0.056,
+        browTilt: -0.087, clench: 1, smile: 0, mouthCurve: 1, blush: 1,
+      });
       break;
     case "bashful":
       p.cheeks = 1;
@@ -732,6 +817,16 @@ export function blend(a, b, factor) {
   if (Array.isArray(a)) return a.map((v, i) => mix(v, b[i], factor));
   return Object.fromEntries(Object.keys(a).map((k) => [k, blend(a[k], b[k], factor)]));
 }
+
+// Ease optional wrist and foot targets in from the rest joints. The same
+// weight brings in props during arrival and fades them on the reverse clip.
+export function arrivalPose(target, weight) {
+  const pose = blend(rest(), target, weight);
+  const { hands, steps, glass, trails } = target;
+  if (hands || steps || glass || trails) Object.assign(pose, { hands, steps, glass, trails, weight });
+  return pose;
+}
+
 export function bridgeFrames(job) {
   const last = job.nominal_samples - 1;
   return {
@@ -1037,6 +1132,7 @@ function greet(p, id, t) {
 }
 
 export function idlePose(name, t) {
+  if (Object.hasOwn(posterTimes, name)) return gesture(name, t);
   return settleOil(breathPose(name, t), (time) => breathPose(name, time), t, 4);
 }
 function breathPose(name, t) {
@@ -1062,7 +1158,45 @@ function breathPose(name, t) {
     p.face.eyeArc = 1 - laugh;
   }
   // One small thought per breath. The eyes lead the action, the sprig settles last.
-  if (name === "bashful" || name === "wistful") {
+  if (name === "peeking") {
+    p.palmY -= 0.39 * look;
+    p.palmX += 0.25 * look;
+    p.face.gaze -= 0.162 * look;
+    p.lean += 13 * rad * look;
+    p.twig -= 18 * look;
+    p.face.wet += 0.29 * look;
+  } else if (name === "uneasy") {
+    p.kick[1] -= 0.85 * look;
+    p.lean += 10 * rad * look;
+    p.face.gaze -= 0.239 * look;
+    p.face.browLift -= 0.18 * look;
+    p.arms[0] -= 54 * look;
+    p.chest += 0.86 * look;
+  } else if (name === "dashing") {
+    p.trails = dashTrails(t);
+    const stride = Math.sin(2 * pi * phase(t, 0.22, 1.95)) ** 2;
+    p.kick[0] -= 0.86 * stride;
+    p.kick[1] += 0.86 * stride;
+    p.arms[0] -= 76 * stride;
+    p.arms[1] += 74 * stride;
+    p.root[1] += 0.092 * stride;
+    p.twig -= 20 * stride;
+    p.scatter = stride;
+    p.face.gaze -= 0.077 * look;
+    p.face.gape -= 0.59 * stride;
+  } else if (name === "frazzled") {
+    const recoil = Math.sin(4 * pi * phase(t, 0.3, 1.92));
+    p.palmY -= 0.19 * look;
+    p.face.squeeze -= look;
+    p.face.sclera = look;
+    p.lean += 8 * rad * recoil;
+    p.root[1] += 0.103 * Math.abs(recoil);
+    p.twig -= 21 * recoil;
+    p.scatter = recoil * recoil;
+    p.face.clench -= look;
+    p.face.roundMouth = look;
+    p.face.gape = 1.26 * look;
+  } else if (name === "bashful" || name === "wistful") {
     const peek = accent(t, 0.35, 0.75, 1.35, 1.95);
     p.cheeks -= 0.15 * peek;
     p.palmY += (name === "bashful" ? -0.32 : 0.032) * peek;
@@ -1282,4 +1416,200 @@ function perform(p, job, t) {
     default:
       throw Error("No performance for " + id);
   }
+}
+
+// Per-hand control points let the palms follow the bead or rest against the brow.
+function hand(x, y, elbowX, elbowY, thickness, z = 1.03) {
+  return { x, y, z, elbowX, elbowY, thickness };
+}
+function steps(left, right, leftRise = 0, rightRise = 0, leftAngle = -0.15, rightAngle = 0.15) {
+  return [
+    [left, 0.187 + leftRise, leftAngle],
+    [right, 0.187 + rightRise, rightAngle],
+  ];
+}
+
+function dashTrails(t) {
+  const wave = (phase) => Math.sin(2 * pi * (2 * t + phase));
+  return [
+    [-1.566 + 0.047 * wave(0.2), -0.214, 1.919 + 0.031 * wave(0), 0.184, 0.042],
+    [-1.655 + 0.051 * (1 + wave(0.59)), -0.185, 1.531 + 0.03 * wave(0), 0.202, 0.052],
+    [-1.46 + 0.104 * wave(0.89), -0.345, 1.069 + 0.04 * wave(0), 0.125, 0.056],
+  ];
+}
+
+function gesture(name, t) {
+  const p = gestureAt(name, t);
+  const glass = name === "hourglass";
+  const earlier = gestureAt(name, (t + (glass ? 3.84 : 3.85)) % 4);
+  p.pressure = (glass ? 0.132 : 0.12) * Math.tanh((earlier.height - p.height) * (glass ? 9 : 8));
+  p.bend = (glass ? 0.083 : 0.074) * Math.tanh((p.lean - earlier.lean) * (glass ? 7 : 6));
+  p.leafFollower += (earlier.twig - p.twig) * (glass ? 0.5 : 0.45);
+  return p;
+}
+
+function gestureAt(name, t) {
+  const p = rest(),
+    f = p.face;
+  const breathe = Math.sin((pi * t) / 4) ** 2;
+  const beat = (...times) => accent(t, ...times);
+  p.size = 0.96;
+  Object.assign(f, { emphasis: 1, blush: 0.47, browHeight: 0.07, eyeY: 0.046, eyeScale: 1.034 });
+  if (name === "playful") {
+    // Follow the bead from left to right and back, giving at each catch.
+    const u = phase(t, 0.24, 1.41) - phase(t, 2.02, 3.19),
+      arc = 4 * u * (1 - u);
+    const left = beat(0.03, 0.14, 0.22, 0.42) + beat(3.08, 3.27, 3.35, 3.64),
+      right = beat(1.32, 1.49, 1.67, 1.94);
+    p.size = 0.89;
+    p.hands = [
+      hand(-1.31, 1.04 - 0.21 * left + 0.16 * arc, 1.07, 0.89, 1.19, 0.45),
+      hand(1.31, 1.04 - 0.21 * right + 0.16 * arc, 1.07, 0.89, 1.19, 0.45),
+    ];
+    p.bead = [-1.16 + 2.32 * u, 1.24 + 2.46 * arc - 0.17 * (left + right), 0.188];
+    Object.assign(f, {
+      gaze: 0.099 * (2 * u - 1),
+      eyeY: 0.025 + 0.14 * arc,
+      joy: 0.5 + 0.42 * arc,
+      blush: 0.9,
+      browHeight: 0.09,
+      eyeScale: 1.02,
+    });
+    p.height = 1 - 0.078 * (left + right) - 0.035 * arc;
+    p.twig = -10 + 20 * u;
+    p.leaf = -17 * arc;
+    p.root[0] = 0.065 * (2 * u - 1);
+    p.lean = rad * 4 * (1 - 2 * u);
+    p.steps = steps(-0.49, 0.49);
+  } else if (name === "droopy") {
+    const sink = beat(0.35, 0.77, 1.13, 1.75),
+      look = beat(0.21, 0.47, 1.25, 1.81);
+    p.hands = [hand(-0.62, 1.07 + 0.06 * sink, 0.96, 0.53, 1.31), null];
+    p.arms[1] = 9;
+    p.lean = rad * (11 + 5 * sink);
+    p.root[0] = 0.18;
+    p.sit = 0.37;
+    p.feet = 0.83;
+    p.twig = -38 - 13 * sink;
+    p.height = 0.9 - 0.04 * sink;
+    Object.assign(f, {
+      smile: -0.94,
+      browTilt: -0.104,
+      blush: 0.24,
+      eyeOpen: 0.83 - 0.14 * sink,
+      browLift: 0.036,
+      gaze: 0.075 - 0.136 * look,
+      eyeY: 0.07 - 0.066 * sink,
+      browHeight: 0.018,
+      mouthCurve: -0.3,
+    });
+    p.steps = steps(-0.46, 0.49, 0.028, 0.03);
+  } else if (name === "hourglass") {
+    // Lift the hourglass, glance at the learner and lower it again.
+    const lift = beat(0.28, 0.89, 1.57, 2.25),
+      glance = beat(0.99, 1.28, 2.15, 2.46);
+    const theta = rad * (-4 + 14 * lift - 10 * beat(1.02, 1.21, 1.36, 1.63));
+    const palmY = 0.84 + 0.253 * lift;
+    p.hands = [hand(-1.246, palmY, 0.93, 0.62, 1.24, 0.86), hand(0.536, 0.674, 0.93, 0.54, 0.99, 1.04)];
+    p.scatter = beat(1.04, 1.98, 2.04, 2.44);
+    p.size = 0.959;
+    p.leaf = 7 * breathe;
+    p.leafFollower = 11 * beat(0.6, 1.64, 1.78, 3.72);
+    p.root = [0.126, 0.01, 0];
+    p.lean = rad * (3.3 + 2.81 * lift);
+    p.twig = -4 - 16 * lift;
+    p.height = 0.964 + 0.021 * breathe + 0.029 * lift;
+    p.glass = {
+      x: -1.064 - 0.061 * lift - 0.38 * Math.sin(theta),
+      y: palmY * p.height * p.size - 0.045 + 0.4 * Math.cos(theta),
+      theta,
+      time: t % 4,
+    };
+    Object.assign(f, {
+      eyeScale: 1.065,
+      browHeight: 0.096,
+      browTilt: -0.1,
+      blush: 0.3,
+      gaze: -0.096 + 0.103 * glance,
+      eyeY: 0.027 + 0.077 * lift,
+      browLift: -0.058 + 0.087 * glance,
+      sclera: 0.74,
+      tremble: 0.68,
+      mouthCurve: -0.25,
+      eyeOpen: (1.08 + 0.086 * glance) * (1 - 0.97 * beat(2.6, 2.695, 2.73, 2.815)),
+      smile: -0.64,
+      clench: glance,
+    });
+    p.width = 1 / Math.sqrt(p.height);
+    return p;
+  } else if (name === "braced") {
+    const duck = beat(0.15, 0.62, 0.98, 1.54),
+      peek = beat(0.84, 1.29, 1.5, 2.26);
+    p.height = 0.896 - 0.133 * duck;
+    p.feet = 0.91;
+    p.sit = 0.45 + 0.29 * duck;
+    p.fullness = 1.08;
+    p.steps = steps(-0.54, 0.54, 0.03, 0.03, -0.29, 0.29);
+    p.hands = [
+      hand(-0.57, 1.72 + 0.09 * duck, 0.99, 1.25, 1.24, 0.91),
+      hand(0.57, 1.76 + 0.09 * duck, 0.99, 1.25, 1.24, 0.91),
+    ];
+    p.twig = -34 - 18 * duck;
+    p.leaf = -21;
+    Object.assign(f, {
+      eyeY: 0.068,
+      blush: 0.74,
+      browTilt: -0.018,
+      squeeze: 1 - peek,
+      eyeOpen: 0.83,
+      sclera: 0.45,
+      browHeight: 0.04,
+      smile: -1,
+      mouthCurve: 0.62,
+      tremble: 0.71,
+      gaze: 0.05 * peek,
+    });
+  } else if (name === "jolted") {
+    // Compress, clear the ground, then let the leaves settle after the feet.
+    const load = beat(0.04, 0.31, 0.35, 0.57),
+      u = phase(t, 0.36, 1),
+      air = 4 * u * (1 - u),
+      hit = beat(0.86, 1.06, 1.14, 1.47);
+    p.size = 0.926;
+    p.height = 0.97 - 0.175 * load + 0.056 * air - 0.194 * hit;
+    p.surprise = 0.64 + 0.6 * air - 0.42 * load;
+    p.twig = -18 * air + 29 * hit;
+    p.root[1] = 0.4 * air;
+    p.arms = [61 + 83 * air - 22 * load, 57 + 85 * air - 20 * load];
+    Object.assign(f, {
+      smile: 0,
+      browTilt: -0.104,
+      eyeY: 0.094,
+      roundMouth: 1,
+      blush: 0.3,
+      eyeScale: 1.095,
+      gape: 0.43 + 0.57 * air,
+      browHeight: 0.12 + 0.006 * air,
+      browLift: 0.027,
+      eyeOpen: 1.08 - 0.88 * load - 0.79 * hit,
+      sclera: 0.66 + 0.33 * air,
+    });
+    p.leaf -= 17 * air - 24 * hit;
+    p.leafFollower -= 18 * air;
+    p.steps = steps(
+      -0.445 - 0.1 * air,
+      0.445 + 0.096 * air,
+      0.5 * air,
+      0.55 * air,
+      -0.1 - 0.66 * air,
+      0.1 + 0.57 * air,
+    );
+  }
+  p.height += 0.022 * breathe;
+  p.width = 1 / Math.sqrt(p.height);
+  p.twig += 2.3 * breathe;
+  p.leaf += 4.5 * beat(0.1, 0.6, 0.87, 1.49);
+  p.leafFollower += 5 * beat(0.28, 0.86, 1.03, 1.85);
+  f.eyeOpen *= 1 - 0.945 * beat(2.78, 2.87, 2.91, 3.04);
+  return p;
 }

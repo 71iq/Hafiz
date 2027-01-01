@@ -915,6 +915,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
       ...WIDGET_POSE_SETS.welcome,
       "worried", "anxious", "panicked", "wistful", "startled", "flustered",
       "bashful", "balance", "hopeful", "curious", "sleepy",
+      "playful", "droopy", "peeking", "uneasy", "hourglass", "braced", "jolted", "dashing", "frazzled",
     ]);
     for (const [, pose] of openDay.matchAll(/"(\w+)"(?= ->|,)/g)) {
       if (!(WIDGET_LEVELS as readonly string[]).includes(pose)) expect([pose, openPoses.has(pose)]).toEqual([pose, true]);

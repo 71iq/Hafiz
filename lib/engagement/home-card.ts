@@ -17,7 +17,7 @@ import { COPY_META, type CopyMeta } from "@/lib/engagement/copy-meta";
 import { copyMetaOf, copyPackKeys } from "@/lib/engagement/copy-pack-registry";
 import type { EngagementTimes } from "@/lib/engagement/clock";
 import type { EngagementView } from "@/lib/engagement/describe";
-import { completionPose, firstHello } from "@/lib/zayt/expressions";
+import { completionPose, firstHello, morningTrick } from "@/lib/zayt/expressions";
 import { deadlineExpression, stakeLine } from "@/lib/engagement/deadline";
 import { earnBackPath } from "@/lib/engagement/earn-back-path";
 import { isStakeKind } from "@/lib/engagement/evening";
@@ -810,6 +810,9 @@ export function homeCardModel(input: HomeCardInput): HomeCardModel {
         return firstHello(deadline.phase, hourOf(input));
       }
       if (dayState === "DAY-OPEN" && pose === "warm" && facts.firstWeekDay === 1) return "balance";
+      if (dayState === "DAY-OPEN" && pose === "warm" && hourOf(input) === 7 && morningTrick(times.date) === "playful") {
+        return "playful";
+      }
       if (dayState === "DAY-DONE" && pose === "done" && !offAppDay) {
         const smile = completionPose(facts.lifetime);
         return smile === "beaming" ? "shimmer" : smile;

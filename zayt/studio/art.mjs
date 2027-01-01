@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { camera } from "./capture.mjs";
-import { stillPose, stillNames, practiceNames, sample } from "./poses.mjs";
+import { stillPose, practicePoster, stillNames, practiceNames, sample } from "./poses.mjs";
 import { appAssets, androidRes, cache, out, manifest, themes, save, json, sharp, select } from "./common.mjs";
 
 const dir = path.join(cache, "v5", "art"),
@@ -57,7 +57,7 @@ await camera(async (capture) => {
           ? ["rest", "wave", "warm", "shimmer", "glow", "eager", "sit", "milestone"]
           : ["rest", "wave"];
     for (const name of names) {
-      const p = stillPose(name),
+      const p = practicePoster(name),
         themed = p.halo > 0 || p.sparkleCount > 0;
       const files = {};
       for (const theme of themes) {
