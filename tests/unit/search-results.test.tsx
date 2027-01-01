@@ -447,6 +447,27 @@ describe.each(["ar", "en"] as const)("Search request lifecycle in %s", (language
     expect(mockPendingLink).not.toHaveBeenCalled();
   });
 
+  it("lists a verse once per form while counting all its word positions", async () => {
+    const view = mount();
+    view.edit("مكر");
+    fireEvent.press(view.getByText(s.searchRootMode));
+    await settle(() => indexRequest().resolve([{ root: "مكر", lemma: "مَكَرَ", word_text: "يَمْكُرُ" }]));
+    const text = "يَمْكُرُ وَيَمْكُرُونَ وَيَمْكُرُ";
+    await settle(() =>
+      rootRequest().pending.resolve(
+        [1, 2, 3].map((word_pos) => ({
+          ...row(text),
+          word_pos,
+          word_text: "يَمْكُرُ",
+          root: "مكر",
+          lemma: "مَكَرَ",
+        })),
+      ),
+    );
+    expect(view.getAllByText(text)).toHaveLength(1);
+    expect(view.getByText(language === "ar" ? "٣" : "3")).toBeTruthy();
+  });
+
   it("pages large lemma groups instead of rendering every occurrence at once", async () => {
     const view = mount();
     view.edit("قال");

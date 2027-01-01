@@ -5,6 +5,8 @@
  */
 
 import { isArabicDiacriticCode, stripArabicDiacritics } from "@/lib/arabic";
+import { mushafWordTexts } from "@/lib/mushaf/glyph-words";
+import type { RootOccurrence } from "@/lib/search/results";
 import { setFifo } from "@/lib/bounded-cache";
 
 export type HighlightSegment = { text: string; highlight: boolean };
@@ -99,7 +101,22 @@ export function plainMatchRanges(original: string, term: string): MatchRange[] {
   return ranges;
 }
 
-/** The one occurrence a root result points at: the stored word, or its letters without diacritics. */
+/** Root rows contain stems, often the same stem several times. Word positions
+ * identify the actual inflected tokens, even where the word table joins two. */
+export function rootMatchRanges(row: RootOccurrence, positions: readonly number[]): MatchRange[] {
+  const words = mushafWordTexts(row.surah, row.ayah, row.text_uthmani, row.text_qcf2 ?? "");
+  const matches: MatchRange[] = [];
+  const selected = new Set(positions);
+  let cursor = 0;
+  for (const [i, word] of words.entries()) {
+    const start = row.text_uthmani.indexOf(word, cursor);
+    if (start < 0) break;
+    cursor = start + word.length;
+    if (selected.has(i + 1)) matches.push([start, cursor]);
+  }
+  return matches.length ? matches : wordMatchRange(row.text_uthmani, row.word_text);
+}
+
 export function wordMatchRange(original: string, wordText: string): MatchRange[] {
   const index = wordText ? original.indexOf(wordText) : -1;
   if (index >= 0) return [[index, index + wordText.length]];
