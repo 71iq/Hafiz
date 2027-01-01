@@ -164,7 +164,16 @@ type MushafItem =
 
 export default function MushafScreen() {
   const owner = useAuthStore((state) => state.user?.id ?? null);
-  return <ReaderSession key={owner} />;
+  const initialized = useAuthStore((state) => state.isInitialized);
+  const [session, setSession] = useState({ owner, initialized, key: 0 });
+  if (owner !== session.owner || initialized !== session.initialized) {
+    // The startup session can arrive after this screen consumed a link.
+    // Keep that active navigation, but reset all reader state on account changes.
+    const firstIdentity = !session.initialized && session.owner === null;
+    const reset = owner !== session.owner && !firstIdentity;
+    setSession({ owner, initialized, key: reset ? session.key + 1 : session.key });
+  }
+  return <ReaderSession key={session.key} />;
 }
 
 function ReaderSession() {
@@ -175,7 +184,10 @@ function ReaderSession() {
     if (isFocused) visited.current = true;
     // A pull can replace the saved page while the tab is still warming on Home.
     return subscribeSyncCompleted((summary) => {
-      if (summary.accountRestored || summary.localDataReplaced || (!visited.current && syncChangedLocalData(summary))) {
+      if (
+        !isFocused &&
+        (summary.accountRestored || summary.localDataReplaced || (!visited.current && syncChangedLocalData(summary)))
+      ) {
         setRevision((value) => value + 1);
       }
     });

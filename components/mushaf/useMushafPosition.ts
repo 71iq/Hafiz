@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { AppState, Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
 import type { AppDatabase } from "@/lib/database/types";
-import { writeUserSetting } from "@/lib/database/user-settings";
+import { putUserSetting } from "@/lib/database/user-settings";
 import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { useAuthStore } from "@/lib/auth/store";
 import { consumePendingDeepLink, peekPendingDeepLink, subscribePendingDeepLink } from "@/lib/deep-link";
@@ -130,13 +130,16 @@ export function useMushafPosition(params: {
   ownerRef.current = ownerId;
   // The saved position, read once so a jump can offer it back and hydration can apply it.
   const savedPositionRef = useRef<ReaderPosition | null>(null);
+  const lastStored = useRef<string | null | undefined>(undefined);
   const readFailedRef = useRef(false);
   const [savedPositionLoaded, setSavedPositionLoaded] = useState(false);
   useEffect(() => {
     let active = true;
     db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = 'last_mushaf_position'")
       .then((row) => {
-        if (active) savedPositionRef.current = parseSavedPosition(row?.value);
+        if (!active) return;
+        lastStored.current = row?.value ?? null;
+        savedPositionRef.current = parseSavedPosition(row?.value);
       })
       .catch((e) => {
         if (active) readFailedRef.current = true;
@@ -280,9 +283,13 @@ export function useMushafPosition(params: {
   useEffect(
     () =>
       subscribeSyncCompleted((summary) => {
-        if (summary.accountRestored || summary.localDataReplaced) pendingSaveRef.current = null;
+        if (summary.accountRestored || summary.localDataReplaced) {
+          pendingSaveRef.current = null;
+          lastStored.current = undefined;
+          dismissReturn();
+        }
       }),
-    [],
+    [dismissReturn],
   );
   const flushPendingPosition = useCallback(() => {
     if (lastSaveTimerRef.current) {
@@ -292,8 +299,29 @@ export function useMushafPosition(params: {
     const pending = pendingSaveRef.current;
     pendingSaveRef.current = null;
     if (!pending || !mayPersistPosition(positionSessionRef.current)) return;
-    if ((useAuthStore.getState().user?.id ?? null) !== ownerRef.current) return;
-    writeUserSetting(db, "last_mushaf_position", serializePosition(pending)).catch(() => {});
+    const owner = ownerRef.current;
+    const isCurrent = () => (useAuthStore.getState().user?.id ?? null) === owner;
+    if (!isCurrent()) return;
+    // A restore can commit before the sync-completed event. Check the position
+    // inside the same serialized transaction that would update it and the outbox.
+    const next = serializePosition(pending);
+    const expected = lastStored.current;
+    void db
+      .withTransactionAsync(async (tx) => {
+        const row = await tx.getFirstAsync<{ value: string }>(
+          "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'",
+        );
+        if (!isCurrent()) return;
+        const stored = row?.value ?? null;
+        if (expected !== undefined && stored !== expected && stored !== lastStored.current) {
+          lastStored.current = stored;
+          return;
+        }
+        if (stored === next) return;
+        await putUserSetting(tx, "last_mushaf_position", next);
+        lastStored.current = next;
+      })
+      .catch(() => {});
   }, [db]);
   useEffect(() => {
     if (loading || !isFocused) return;

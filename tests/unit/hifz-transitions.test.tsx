@@ -33,6 +33,7 @@ const mockDatabase = {
     if (sql !== "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'") return mockForbidden(sql);
     return null;
   }),
+  withTransactionAsync: async (action: (tx: unknown) => Promise<void>) => action(mockDatabase),
   runAsync: mockForbidden,
 };
 const originalWindow = Dimensions.get("window");
@@ -53,7 +54,7 @@ jest.mock("react-native-reanimated", () => {
 });
 jest.mock("@shopify/flash-list", () => ({ FlashList: () => null }));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDatabase }));
-jest.mock("@/lib/database/user-settings", () => ({ writeUserSetting: jest.fn(async () => undefined) }));
+jest.mock("@/lib/database/user-settings", () => ({ putUserSetting: jest.fn(async () => undefined) }));
 jest.mock("@/lib/hifz/use-weak-spots", () => ({ useWeakSpotsLoader: () => undefined, useWeakSpotMarker: () => () => false }));
 jest.mock("@/lib/settings/context", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context");
