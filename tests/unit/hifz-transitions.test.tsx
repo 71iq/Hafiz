@@ -33,6 +33,7 @@ const mockDatabase = {
     if (sql !== "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'") return mockForbidden(sql);
     return null;
   }),
+  withTransactionAsync: async (action: (tx: unknown) => Promise<void>) => action(mockDatabase),
   runAsync: mockForbidden,
 };
 const originalWindow = Dimensions.get("window");
@@ -53,7 +54,7 @@ jest.mock("react-native-reanimated", () => {
 });
 jest.mock("@shopify/flash-list", () => ({ FlashList: () => null }));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDatabase }));
-jest.mock("@/lib/database/user-settings", () => ({ writeUserSetting: jest.fn(async () => undefined) }));
+jest.mock("@/lib/database/user-settings", () => ({ putUserSetting: jest.fn(async () => undefined) }));
 jest.mock("@/lib/hifz/use-weak-spots", () => ({ useWeakSpotsLoader: () => undefined, useWeakSpotMarker: () => () => false }));
 jest.mock("@/lib/settings/context", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/context")>("@/lib/settings/context");
@@ -63,7 +64,7 @@ jest.mock("@/lib/word/context", () => ({ WordInteractionProvider: ({ children }:
 jest.mock("@/lib/selection/context", () => ({ SelectionProvider: ({ children }: React.PropsWithChildren) => children, useSelection: () => mockSelection }));
 jest.mock("@/lib/ui/chrome", () => ({ useChrome: () => mockChrome, useChromeActions: () => mockChrome }));
 jest.mock("@/lib/deep-link", () => ({ consumePendingDeepLink: () => null, peekPendingDeepLink: () => null, subscribePendingDeepLink: () => () => undefined }));
-jest.mock("@/lib/auth/store", () => ({ useAuthStore: (select: (state: { user: null }) => unknown) => select({ user: null }) }));
+jest.mock("@/lib/auth/store", () => ({ useAuthStore: Object.assign((select: (state: { user: null }) => unknown) => select({ user: null }), { getState: () => ({ user: null }) }) }));
 jest.mock("@/lib/quran-foundation/config", () => ({ isQfContentEnabled: () => false, isRecitationEnabled: () => false }));
 jest.mock("@/lib/audio/ayah-audio", () => ({
   useAyahAudio: () => ({
@@ -83,6 +84,7 @@ jest.mock("@/lib/mushaf/position", () => ({
 jest.mock("@/components/mushaf/PageMushaf", () => {
   const ReactMod = jest.requireActual<typeof import("react")>("react");
   return {
+    prepareReaderPages: jest.fn(async () => undefined),
     PageMushaf: (props: PageProps) => {
       mockPageProps = props;
       if (props.hifzVisibility) mockVisibilityRenders.push(props.hifzVisibility);

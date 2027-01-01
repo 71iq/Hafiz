@@ -619,7 +619,6 @@ function MushafPageContent({
   selectAyah,
   selection,
 }: Props & PageSelectionBindings) {
-  const [fontVisible, setFontVisible] = useState(false);
   // A failed page font load showed a spinner forever; it now offers a retry.
   const [fontLoadFailed, setFontLoadFailed] = useState(false);
   const [fontLoadAttempt, setFontLoadAttempt] = useState(0);
@@ -643,6 +642,7 @@ function MushafPageContent({
     isDark,
     isRTL,
   } = useSettings();
+  const [fontVisible, setFontVisible] = useState(() => isQuranPageFontLoaded(quranFontStyle, pageNumber));
   const arrivalWash = isDark ? "rgba(45, 212, 191, 0.15)" : "rgba(13, 148, 136, 0.15)";
   // MUT-02: the page's similar-verse marks sit on its ayah end markers, so hidden markers mark nothing.
   // Nothing is read until the saved setting is known, so a reader who turned the marks off reads none.
@@ -671,8 +671,12 @@ function MushafPageContent({
   }, []);
 
   useEffect(() => {
-    setFontVisible(false);
     setFontLoadFailed(false);
+    if (isQuranPageFontLoaded(quranFontStyle, pageNumber)) {
+      setFontVisible(true);
+      return;
+    }
+    setFontVisible(false);
 
     let cancelled = false;
     let revealFrame: number | null = null;
@@ -682,16 +686,6 @@ function MushafPageContent({
         if (!cancelled) setFontVisible(true);
       });
     };
-
-    const fontsReady = isQuranPageFontLoaded(quranFontStyle, pageNumber);
-
-    if (fontsReady) {
-      reveal();
-      return () => {
-        cancelled = true;
-        if (revealFrame !== null) cancelAnimationFrame(revealFrame);
-      };
-    }
 
     loadQuranPageFont(quranFontStyle, pageNumber)
       .then(() => {

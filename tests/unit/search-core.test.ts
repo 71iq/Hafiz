@@ -5,6 +5,7 @@ import {
   plainMatchRanges,
   snippetSegments,
   wordMatchRange,
+  rootMatchRanges,
 } from "@/lib/search/highlight";
 import { planSearchQuery } from "@/lib/search/query-plan";
 import { groupRootResults, groupTextResults, type RootOccurrence, type TextResult } from "@/lib/search/results";
@@ -25,6 +26,13 @@ describe("Search result grouping", () => {
     lemma,
     word_text: word,
     word_pos: ayah,
+  });
+
+  it("marks whole inflected words at each root position, including repeated stems", () => {
+    const text = "إِذْ يَمْكُرُ بِكَ وَيَمْكُرُونَ وَيَمْكُرُ";
+    const row = { ...root("مكر"), text_uthmani: text, word_text: "يَمْكُرُ" };
+    const ranges = rootMatchRanges(row, [2, 4, 5]);
+    expect(ranges.map(([start, end]) => text.slice(start, end))).toEqual(["يَمْكُرُ", "وَيَمْكُرُونَ", "وَيَمْكُرُ"]);
   });
 
   it("groups consecutive text results while preserving order, references, metadata, and immutability", () => {
@@ -162,6 +170,22 @@ describe("Search result grouping", () => {
 describe("Search highlighting and query plan", () => {
   const join = (segments: { text: string }[]) => segments.map((s) => s.text).join("");
   const surahs = [{ number: 18, name_arabic: "الكهف", name_english: "The Cave" }];
+
+  it("shows the matching spelling in context, even for a joined vocative or a long phrase", () => {
+    const source = "يَٰٓأَيُّهَا ٱلنَّاسُ فِى ٱلْأَمْثَالِ";
+    const ranges = arabicMatchRanges(source, "في الأمثال", {
+      surah: 2,
+      ayah: 21,
+      text_search: "يا أيها الناس في الأمثال",
+    });
+    expect(
+      highlightSegments(source, ranges)
+        .filter((x) => x.highlight)
+        .map((x) => x.text),
+    ).toEqual(["فِى ٱلْأَمْثَالِ"]);
+    const phrase = "one two three four five";
+    expect(snippetSegments(phrase, [[0, phrase.length]], 3).find((x) => x.highlight)?.text).toBe(phrase);
+  });
 
   it("highlights Arabic, English, root words, and trims long snippets", () => {
     const text = "قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ";

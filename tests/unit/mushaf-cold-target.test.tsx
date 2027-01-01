@@ -2,13 +2,21 @@ import React, { type ComponentProps } from "react";
 import { Dimensions } from "react-native";
 import { act, render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { emitSyncCompleted } from "@/lib/sync/events";
+import { putUserSetting } from "@/lib/database/user-settings";
 import MushafScreen from "@/app/(tabs)/mushaf";
 import type { PageMushaf } from "@/components/mushaf/PageMushaf";
 import type { useSettings } from "@/lib/settings/context";
 
 type PageProps = ComponentProps<typeof PageMushaf>;
+const mockPageHistory: (number | undefined)[] = [];
 let mockPageProps: PageProps | undefined;
 let mockPagesLoaded = false;
+let mockFocused = true;
+let mockReciting = false;
+let mockSavedPage = 300;
+let mockOwner: string | null = "first";
+let mockInitialized = true;
 let mockSetPagesLoaded: ((loaded: boolean) => void) | null = null;
 const mockSettings: Partial<ReturnType<typeof useSettings>> = {};
 const mockGoToPage = jest.fn<void, [number]>();
@@ -25,8 +33,9 @@ const mockDatabase = {
   getFirstAsync: jest.fn(async (sql: string, params?: unknown[]) => {
     if (sql === targetPageSQL && params?.[0] === 18 && params?.[1] === 84) return { v2_page: 303 };
     if (sql !== "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'") return mockForbidden(sql);
-    return null;
+    return { value: JSON.stringify({ mode: "page", page: mockSavedPage }) };
   }),
+  withTransactionAsync: async (action: (tx: unknown) => Promise<void>) => action(mockDatabase),
   runAsync: mockForbidden,
 };
 let mockPendingTarget: { surah: number; ayah: number } | null = null;
@@ -40,7 +49,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@react-navigation/native", () => ({
   ...jest.requireActual("@react-navigation/native"),
-  useIsFocused: () => true,
+  useIsFocused: () => mockFocused,
 }));
 jest.mock("react-native-reanimated", () => {
   const R = jest.requireActual<typeof import("react")>("react");
@@ -55,7 +64,7 @@ jest.mock("react-native-reanimated", () => {
 });
 jest.mock("@shopify/flash-list", () => ({ FlashList: () => null }));
 jest.mock("@/lib/database/provider", () => ({ useDatabase: () => mockDatabase }));
-jest.mock("@/lib/database/user-settings", () => ({ writeUserSetting: jest.fn(async () => undefined) }));
+jest.mock("@/lib/database/user-settings", () => ({ putUserSetting: jest.fn(async () => undefined) }));
 jest.mock("@/lib/hifz/use-weak-spots", () => ({
   useWeakSpotsLoader: () => undefined,
   useWeakSpotMarker: () => () => false,
@@ -82,11 +91,26 @@ jest.mock("@/lib/deep-link", () => ({
   peekPendingDeepLink: () => mockPendingTarget,
   subscribePendingDeepLink: () => () => undefined,
 }));
-jest.mock("@/lib/auth/store", () => ({ useAuthStore: (select: (s: { user: null }) => unknown) => select({ user: null }) }));
+jest.mock("@/lib/auth/store", () => {
+  const getState = () => ({ user: mockOwner ? { id: mockOwner } : null, isInitialized: mockInitialized });
+  return {
+    useAuthStore: Object.assign((select: (s: ReturnType<typeof getState>) => unknown) => select(getState()), {
+      getState,
+    }),
+  };
+});
 jest.mock("@/lib/quran-foundation/config", () => ({ isQfContentEnabled: () => false, isRecitationEnabled: () => false }));
 jest.mock("@/lib/audio/ayah-audio", () => ({
   useAyahAudio: () => ({
-    rangeState: { active: false, playing: false, paused: false, loading: false, currentAyah: null, currentIndex: 0, totalAyahs: 0 },
+    rangeState: {
+      active: mockReciting,
+      playing: mockReciting,
+      paused: false,
+      loading: false,
+      currentAyah: mockReciting ? { surah: 18, ayah: 84 } : null,
+      currentIndex: 0,
+      totalAyahs: 0,
+    },
     stop: jest.fn(),
     togglePause: jest.fn(),
     getAyahState: () => ({ active: false, playing: false, loading: false }),
@@ -105,7 +129,9 @@ jest.mock("@/lib/mushaf/position", () => {
 jest.mock("@/components/mushaf/PageMushaf", () => {
   const R = jest.requireActual<typeof import("react")>("react");
   return {
+    prepareReaderPages: jest.fn(async () => undefined),
     PageMushaf: (props: PageProps) => {
+      mockPageHistory.push(props.currentPage);
       mockPageProps = props;
       const { goToPageRef, onPageChange, currentPage } = props;
       const [loaded, setLoaded] = R.useState(mockPagesLoaded);
@@ -167,6 +193,11 @@ describe.each([
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    mockFocused = true;
+    mockReciting = false;
+    mockOwner = "first";
+    mockInitialized = true;
+    mockSavedPage = 300;
     mockPageProps = undefined;
     mockPagesLoaded = false;
     mockSetPagesLoaded = null;
@@ -190,7 +221,148 @@ describe.each([
     });
   });
 
+    it("mounts the list at the saved page without rendering Al-Fatiha first", async () => {
+      mockPageHistory.length = 0;
+      render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      expect(mockPageHistory[0]).toBe(300);
+      expect(mockPageHistory).not.toContain(1);
+      jest.mocked(putUserSetting).mockClear();
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(putUserSetting).not.toHaveBeenCalled();
+      await act(async () => {
+        mockPageProps?.onPageChange?.(301);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(putUserSetting).toHaveBeenCalledWith(
+        mockDatabase,
+        "last_mushaf_position",
+        JSON.stringify({ mode: "page", page: 301 }),
+      );
+    });
+
+    it("does not replace a saved position with the fallback after a read error", async () => {
+      jest.mocked(putUserSetting).mockClear();
+      mockDatabase.getFirstAsync.mockRejectedValueOnce(new Error("offline read failed"));
+      render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      expect(warnings).toHaveBeenCalledWith("[Mushaf] reading the saved position failed:", expect.any(Error));
+      warnings.mockClear();
+      expect(mockPageProps?.currentPage).toBe(1);
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(putUserSetting).not.toHaveBeenCalled();
+    });
+
+    it("ignores audio and page events while preloaded, then reads the restored account", async () => {
+      mockFocused = false;
+      mockReciting = true;
+      const view = render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      expect(mockPageProps?.highlightedAyahKey).toBeNull();
+      mockReciting = false;
+      mockFocused = true;
+      view.rerender(<MushafScreen />);
+      expect(mockPageProps?.currentPage).toBe(300);
+      await act(async () => {
+        mockPageProps?.onPageChange?.(301);
+      });
+      mockFocused = false;
+      mockOwner = "second";
+      view.rerender(<MushafScreen />);
+      await act(async () => {});
+      mockSavedPage = 121;
+      await act(async () => {
+        emitSyncCompleted({ localDataReplaced: true, pushed: 0, pulled: 1 });
+      });
+      mockFocused = true;
+      view.rerender(<MushafScreen />);
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(mockPageProps?.currentPage).toBe(121);
+      expect(putUserSetting).not.toHaveBeenCalled();
+    });
+
+    it("keeps an active link through startup authentication and same-owner restore", async () => {
+      mockInitialized = false;
+      mockOwner = null;
+      mockPendingTarget = { surah: 18, ayah: 84 };
+      const view = render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      expect(mockPageProps?.currentPage).toBe(303);
+      mockOwner = "first";
+      mockInitialized = true;
+      view.rerender(<MushafScreen />);
+      await act(async () => {});
+      expect(mockPageProps?.currentPage).toBe(303);
+      mockSavedPage = 121;
+      await act(async () => {
+        emitSyncCompleted({ accountRestored: true, pushed: 0, pulled: 1 });
+      });
+      expect(mockPageProps?.currentPage).toBe(303);
+    });
+
+    it("does not overwrite a replacement committed before sync completion", async () => {
+      render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      await act(async () => {
+        mockPageProps?.onPageChange?.(301);
+      });
+      mockSavedPage = 121;
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(putUserSetting).not.toHaveBeenCalled();
+    });
+
+    it("saves deliberate movement after a pull even when the stored page changed", async () => {
+      render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      mockSavedPage = 121;
+      await act(async () => {
+        emitSyncCompleted({ pushed: 0, pulled: 1 });
+      });
+      await act(async () => {
+        mockPageProps?.onPageChange?.(301);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(putUserSetting).toHaveBeenCalledWith(
+        mockDatabase,
+        "last_mushaf_position",
+        JSON.stringify({ mode: "page", page: 301 }),
+      );
+    });
+
+    it("protects a second pull that arrives during the debounce after an earlier pull", async () => {
+      render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      mockSavedPage = 121;
+      await act(async () => {
+        emitSyncCompleted({ pushed: 0, pulled: 1 });
+      });
+      await act(async () => {
+        mockPageProps?.onPageChange?.(301);
+      });
+      mockSavedPage = 200;
+      await act(async () => {
+        emitSyncCompleted({ pushed: 0, pulled: 1 });
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(putUserSetting).not.toHaveBeenCalled();
+    });
+
   it("opens the target ayah's page when the target arrives before the pages have loaded", async () => {
+    mockPageHistory.length = 0;
     mockPendingTarget = { surah: 18, ayah: 84 };
     render(<MushafScreen />, { wrapper: Wrapper });
     for (let i = 0; i < 5; i += 1) {
@@ -198,6 +370,7 @@ describe.each([
         jest.advanceTimersByTime(10);
       });
     }
+    expect(mockPageHistory[0]).toBe(303);
     expect(mockDatabase.getFirstAsync).toHaveBeenCalledWith(targetPageSQL, [18, 84]);
     expect(mockPageProps?.currentPage).toBe(303);
 

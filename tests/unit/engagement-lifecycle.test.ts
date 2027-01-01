@@ -5,6 +5,8 @@
  *   ENGAGEMENT_LEDGER=write npm run test:unit -- --runTestsByPath tests/unit/engagement-lifecycle.test.ts
  */
 import fs from "node:fs";
+import { getAchievementDefinition } from "@/lib/achievements/catalog";
+import { celebrationTier } from "@/lib/achievements/celebration";
 import { addDays, diffDays, weekdayOf, type LocalDate } from "@/lib/habit/dates";
 import { graceBalance } from "@/lib/habit/grace";
 import { DEFAULT_HABIT_RULES, planOldRulesThrough, type HabitRules } from "@/lib/habit/rules-date";
@@ -1324,6 +1326,18 @@ describe("GR1-01 honesty and coherence & GR2-01 one step, one month, one season"
   const pages = { kind: "pages" as const, pagesLeft: 0, minutesLeft: 0, reviewLeft: false };
   const homeStepAt = (c: Case, at: Date) => c.homeCard(at, "en").view.step.step ?? fullMinimum(c.fixture.minimum, "page");
   const stepSlots = (c: Case) => c.plan.slots.filter((s) => WIRD_TYPES.has(s.type) && typeof s.vars.step === "string");
+
+  it("keeps the half-Quran and year badges tied to mastered juz and streak days in both languages", () => {
+    for (const [id, target] of [["fifteen_juz_completed", 15], ["streak_365", 365]] as const) {
+      const badge = getAchievementDefinition(id)!;
+      expect(badge.target).toBe(target);
+      expect(celebrationTier(id)).toBe("special");
+      for (const language of LANGUAGES) {
+        const copy: Readonly<Record<string, string>> = strings[language];
+        expect(copy[badge.descriptionKey]).toContain(formatNumber(target, language));
+      }
+    }
+  });
 
   it("GR1-01: return strip parity, recap year/share rules, no rankings, and studyNarrowedToday", () => {
     const ids = ["probe-returning", "ls9-returning-self", "ls9-returning-child", "v2-hard-return"];

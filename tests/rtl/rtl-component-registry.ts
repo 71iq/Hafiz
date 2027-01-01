@@ -41,16 +41,16 @@ export const rtlComponentRegistry: RtlComponentRegistryEntry[] = [
     "Grid order mirrors while badge art remains unmirrored.",
   ),
   entry(
+    "components/achievements/AchievementNotice.tsx",
+    "feedback",
+    "source",
+    "Toast actions follow reading direction. Milestone titles and actions are centered.",
+  ),
+  entry(
     "components/achievements/AchievementProgressBar.tsx",
     "progress-chart",
     "source",
     "Fill direction is explicit and follows settings RTL state.",
-  ),
-  entry(
-    "components/achievements/AchievementUnlockToast.tsx",
-    "feedback",
-    "source",
-    "Toast content mirrors; achievement art stays neutral.",
   ),
   entry(
     "components/achievements/PublicBadgesGrid.tsx",

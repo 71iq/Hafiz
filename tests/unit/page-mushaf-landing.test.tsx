@@ -157,3 +157,13 @@ it("does not commit a page for a scroll the rail made itself", async () => {
   await flush(400);
   expect(onCommit).not.toHaveBeenCalled();
 });
+
+it("shares a single Quran read between simultaneous page readers", async () => {
+  mockDb.getAllAsync.mockClear();
+  const one = setup({ currentPage: 300 });
+  const two = setup({ currentPage: 301 });
+  await flush();
+  expect(mockDb.getAllAsync.mock.calls.filter(([sql]) => sql.includes("FROM quran_text"))).toHaveLength(1);
+  expect(one.list().props.initialScrollIndex).toBe(299);
+  expect(two.list().props.initialScrollIndex).toBe(300);
+});

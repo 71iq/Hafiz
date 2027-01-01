@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { AppState, Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
 import type { AppDatabase } from "@/lib/database/types";
-import { writeUserSetting } from "@/lib/database/user-settings";
+import { putUserSetting } from "@/lib/database/user-settings";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { useAuthStore } from "@/lib/auth/store";
 import { consumePendingDeepLink, peekPendingDeepLink, subscribePendingDeepLink } from "@/lib/deep-link";
 import { positionForMode, type MushafIndex } from "@/lib/mushaf/position";
@@ -28,6 +29,7 @@ export type MushafTarget = { surah: number; ayah: number; wordPos?: number };
 
 export function useMushafPosition(params: {
   db: AppDatabase;
+  isFocused: boolean;
   viewMode: "page" | "verse";
   setViewMode: (mode: "page" | "verse") => void;
   isPageMode: boolean;
@@ -40,6 +42,7 @@ export function useMushafPosition(params: {
   topAyah: { surah: number; ayah: number } | null;
   topAyahRef: MutableRefObject<{ surah: number; ayah: number } | null>;
   mushafIndex: MushafIndex | null;
+  indexFailed: boolean;
   readerOverlayOpen: boolean;
   tapRevealGuardUntilRef: MutableRefObject<number>;
   goToPageRef: MutableRefObject<((page: number) => void) | null>;
@@ -51,6 +54,7 @@ export function useMushafPosition(params: {
 }) {
   const {
     db,
+    isFocused,
     viewMode,
     setViewMode,
     isPageMode,
@@ -63,6 +67,7 @@ export function useMushafPosition(params: {
     topAyah,
     topAyahRef,
     mushafIndex,
+    indexFailed,
     readerOverlayOpen,
     tapRevealGuardUntilRef,
     goToPageRef,
@@ -125,14 +130,21 @@ export function useMushafPosition(params: {
   ownerRef.current = ownerId;
   // The saved position, read once so a jump can offer it back and hydration can apply it.
   const savedPositionRef = useRef<ReaderPosition | null>(null);
+  const lastStored = useRef<{ value: string | null }>({ value: null });
+  const readFailedRef = useRef(false);
   const [savedPositionLoaded, setSavedPositionLoaded] = useState(false);
   useEffect(() => {
     let active = true;
     db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = 'last_mushaf_position'")
       .then((row) => {
-        if (active) savedPositionRef.current = parseSavedPosition(row?.value);
+        if (!active) return;
+        lastStored.current = { value: row?.value ?? null };
+        savedPositionRef.current = parseSavedPosition(row?.value);
       })
-      .catch((e) => console.warn("[Mushaf] reading the saved position failed:", e))
+      .catch((e) => {
+        if (active) readFailedRef.current = true;
+        console.warn("[Mushaf] reading the saved position failed:", e);
+      })
       .finally(() => {
         if (active) setSavedPositionLoaded(true);
       });
@@ -264,7 +276,32 @@ export function useMushafPosition(params: {
   // the app goes to the background, the web page hides or the reader unmounts, so leaving within
   // 600 ms of the last scroll keeps it. An arrival the reader never engaged with is not saved.
   const lastSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingSaveRef = useRef<ReaderPosition | null>(null);
+  const initialPageRef = useRef<number | null>(1);
+  const pendingSaveRef = useRef<{ position: ReaderPosition; expected: { value: string | null } } | null>(null);
+  // Session replacement unmounts the previous reader. Its cleanup must not
+  // flush a pending page into newly restored data.
+  useEffect(
+    () =>
+      subscribeSyncCompleted((summary) => {
+        // A move after a pull supersedes it. A move already pending keeps its own baseline.
+        if (syncChangedLocalData(summary)) {
+          const baseline = { value: lastStored.current.value };
+          lastStored.current = baseline;
+          // The connection serializes this read before any subsequent position write.
+          void db
+            .getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = 'last_mushaf_position'")
+            .then((row) => {
+              baseline.value = row?.value ?? null;
+            })
+            .catch(() => {});
+        }
+        if (summary.accountRestored || summary.localDataReplaced) {
+          pendingSaveRef.current = null;
+          dismissReturn();
+        }
+      }),
+    [db, dismissReturn],
+  );
   const flushPendingPosition = useCallback(() => {
     if (lastSaveTimerRef.current) {
       clearTimeout(lastSaveTimerRef.current);
@@ -273,17 +310,43 @@ export function useMushafPosition(params: {
     const pending = pendingSaveRef.current;
     pendingSaveRef.current = null;
     if (!pending || !mayPersistPosition(positionSessionRef.current)) return;
-    writeUserSetting(db, "last_mushaf_position", serializePosition(pending)).catch(() => {});
+    const owner = ownerRef.current;
+    const isCurrent = () => (useAuthStore.getState().user?.id ?? null) === owner;
+    if (!isCurrent()) return;
+    // A restore can commit before the sync-completed event. Check the position
+    // inside the same serialized transaction that would update it and the outbox.
+    const next = serializePosition(pending.position);
+    const expected = pending.expected;
+    void db
+      .withTransactionAsync(async (tx) => {
+        const row = await tx.getFirstAsync<{ value: string }>(
+          "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'",
+        );
+        if (!isCurrent()) return;
+        const stored = row?.value ?? null;
+        if (stored !== expected.value) {
+          if (lastStored.current === expected) lastStored.current = { value: stored };
+          return;
+        }
+        if (stored === next) return;
+        await putUserSetting(tx, "last_mushaf_position", next);
+        expected.value = next;
+      })
+      .catch(() => {});
   }, [db]);
   useEffect(() => {
-    if (loading) return;
+    if (loading || !isFocused) return;
+    // Restoring a page is a read. Avoid updating its sync timestamp until the
+    // reader moves away, then allow ordinary saves including a return to it.
+    if (isPageMode && currentPage === initialPageRef.current) return;
+    if (positionSessionRef.current.restoreSettled) initialPageRef.current = null;
     const value: ReaderPosition | null = isPageMode
       ? { mode: "page", page: currentPage }
       : topAyah
         ? { mode: "verse", surah: topAyah.surah, ayah: topAyah.ayah }
         : null;
     if (!value) return;
-    pendingSaveRef.current = value;
+    pendingSaveRef.current = { position: value, expected: lastStored.current };
     if (lastSaveTimerRef.current) clearTimeout(lastSaveTimerRef.current);
     lastSaveTimerRef.current = setTimeout(() => {
       lastSaveTimerRef.current = null;
@@ -314,16 +377,23 @@ export function useMushafPosition(params: {
   // Restore the saved position once the reader's data is ready, converting it to the current view
   // (a saved page opens verse view at its first ayah, a saved ayah opens page view at its page). An
   // explicit target that already arrived wins, and hydration finishing later cannot move the reader.
+  const [positionReady, setPositionReady] = useState(false);
   const restoredOnceRef = useRef(false);
   useEffect(() => {
     if (restoredOnceRef.current) return;
-    if (!savedPositionLoaded || loading || !mushafIndex || (!isPageMode && !hasVerseItems)) return;
-    restoredOnceRef.current = true;
-    const settle = () => dispatchPosition("restore-settled");
+    if (!settingsLoaded || !savedPositionLoaded || loading || (!isPageMode && !hasVerseItems)) return;
     const saved = savedPositionRef.current;
+    // A saved page needs no index. Only conversion between reader modes has to wait.
+    if (saved && saved.mode !== viewMode && !mushafIndex && !indexFailed && !positionSessionRef.current.explicitTarget)
+      return;
+    restoredOnceRef.current = true;
+    setPositionReady(true);
+    const settle = () => dispatchPosition("restore-settled");
     const explicitWins = () =>
       !mayApplySavedPosition(positionSessionRef.current) || peekPendingDeepLink() !== null || queuedTargetRef.current !== null;
-    const position = saved ? positionForMode(mushafIndex, saved, viewMode) : null;
+    const position = saved?.mode === viewMode ? saved : saved && mushafIndex ? positionForMode(mushafIndex, saved, viewMode) : null;
+    // A fallback page after a failed read or conversion is not a new reading position.
+    if (!position && (saved || readFailedRef.current)) dispatchPosition("restore-failed");
     if (!position || explicitWins()) {
       settle();
       return;
@@ -333,6 +403,7 @@ export function useMushafPosition(params: {
       // whereas a direct jump before then was silently dropped.
       if (position.page > 1 && currentPageRef.current === 1) {
         tapRevealGuardUntilRef.current = Date.now() + 1500;
+        initialPageRef.current = position.page;
         commitCurrentPage(position.page);
       }
       settle();
@@ -354,6 +425,8 @@ export function useMushafPosition(params: {
     }, 150);
   }, [
     savedPositionLoaded,
+    settingsLoaded,
+    indexFailed,
     loading,
     hasVerseItems,
     findAyahIndex,
@@ -369,6 +442,7 @@ export function useMushafPosition(params: {
   ]);
 
   return {
+    positionReady,
     markDeliberateMovement,
     arrival,
     startArrival,

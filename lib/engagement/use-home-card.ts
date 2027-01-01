@@ -58,7 +58,7 @@ export function useHomeCard(
     /** Whether Home is the screen in front. Left out, it always is. */
     focused?: Readonly<{ current: boolean }>;
   }> = {},
-): { card: HomeCard | null; failed: boolean; pending: boolean; actions: HomeCardActions } {
+): { card: HomeCard | null; failed: boolean; pending: boolean; celebrated?: ReadonlySet<string>; refreshing: boolean; actions: HomeCardActions } {
   const [context, setContext] = useState<Readonly<{ for: HabitOverview; value: HomeCardContext }> | null>(null);
   // The overview whose context failed to load, so the held card does not stand in for it.
   const [loadFailedFor, setLoadFailedFor] = useState<HabitOverview | null>(null);
@@ -281,5 +281,5 @@ export function useHomeCard(
     [db, offAppCard, overview],
   );
 
-  return { card, failed, pending, actions: { later, declineEarnBack, finishStrong, offApp } };
+  return { card, failed, pending, celebrated: ready?.owed?.celebrated, refreshing: !!overview && !ready && !failed, actions: { later, declineEarnBack, finishStrong, offApp } };
 }

@@ -2,6 +2,8 @@ import React from "react";
 import { I18nManager, StyleSheet, useWindowDimensions } from "react-native";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import { Languages, Layers } from "lucide-react-native";
+import { nextCelebration, celebrationTier } from "@/lib/achievements/celebration";
+import { KHATM_KEY } from "@/lib/engagement/missed-moments";
 import HomeScreen, { mergeUnlockQueue, unlocksBesideMoment } from "@/app/(tabs)/home";
 import type { DeckCardsSheet } from "@/components/flashcards/DeckCardsSheet";
 import type { DeckReviewSettingsSheet } from "@/components/flashcards/DeckReviewSettingsSheet";
@@ -20,7 +22,7 @@ import { welcomeBackPlacement } from "@/lib/engagement/welcome-back";
 import { getDeckTodayStats, MEANINGS_DECK_ID, readDeckReviewSettings } from "@/lib/fsrs/queries";
 import { type BuiltInDeckFilter, readSmartDeckFilter, SMART_DECK_IDS } from "@/lib/fsrs/smart-decks";
 import { type HabitOverview, markFullWirdIfComplete } from "@/lib/habit/queries";
-import { parseHabitSettings } from "@/lib/habit/settings";
+import { celebratedKey, parseHabitSettings } from "@/lib/habit/settings";
 import type { TodayWird } from "@/lib/hifz/pages";
 import { strings } from "@/lib/i18n/strings";
 import { interpolate } from "@/lib/i18n/useStrings";
@@ -50,6 +52,7 @@ const mockDatabase = {
   runAsync: jest.fn(() => { throw new Error("Database writes forbidden in home fixture"); }),
 };
 const mockRouterPush = jest.fn();
+const mockPrefetch = jest.fn();
 let mockCards: CardsProps | undefined;
 let mockReview: ReviewProps | undefined;
 let mockFilter: FilterProps | undefined;
@@ -69,10 +72,10 @@ const vocabStats: Stats = { total: 29, newCount: 7, dueCount: 11, learningCount:
 
 jest.mock("@react-navigation/native", () => {
   const { useEffect } = jest.requireActual<typeof import("react")>("react");
-  return { useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
+  return { useIsFocused: () => true, useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
 });
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockRouterPush, setParams: jest.fn() }),
+  useRouter: () => ({ push: mockRouterPush, prefetch: mockPrefetch, setParams: jest.fn() }),
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ getState: () => ({ type: "tab" }) }),
   router: { navigate: jest.fn() },
@@ -94,14 +97,14 @@ jest.mock("@/lib/fsrs/smart-decks", () => ({
 jest.mock("@/lib/fsrs/review-events", () => ({ subscribeReviewActivity: () => () => {} }));
 jest.mock("@/lib/sync/events", () => ({ subscribeSyncCompleted: () => () => {} }));
 jest.mock("@/lib/achievements/queries", () => ({
-  getUnseenUnlocks: jest.fn(async () => []), markAchievementSeen: jest.fn(), subscribeAchievementUnlocks: () => () => {},
+  getUnseenUnlocks: jest.fn(async () => []), markAchievementsSeen: jest.fn(async () => {}), subscribeAchievementUnlocks: () => () => {},
 }));
 jest.mock("@/lib/reflection-journey/queries", () => ({
   getReflectionJourneySummary: jest.fn(async () => ({ totalLevels: 0, completedLevels: 0, currentLevelId: null, currentLevelTitle: null })),
 }));
 jest.mock("@/components/ui/ScreenContent", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { Screen: ({ children }: { children: React.ReactNode }) => <View>{children}</View>, ScreenScrollView: ({ children }: { children: React.ReactNode }) => <View>{children}</View>, TAB_SCREEN_BOTTOM_INSET: 0 };
+  return { Screen: ({ children }: { children: React.ReactNode }) => <View>{children}</View>, ScreenScrollView: ({ children }: { children: React.ReactNode }) => <View testID="home-scroll">{children}</View>, TAB_SCREEN_BOTTOM_INSET: 0 };
 });
 jest.mock("@/components/flashcards/DeckCardsSheet", () => ({ DeckCardsSheet: (p: CardsProps) => { mockCards = p; return null; } }));
 jest.mock("@/components/flashcards/DeckReviewSettingsSheet", () => ({ DeckReviewSettingsSheet: (p: ReviewProps) => { mockReview = p; return null; } }));
@@ -147,9 +150,9 @@ jest.mock("@/lib/engagement/welcome-back", () => {
   const actual = jest.requireActual<typeof import("@/lib/engagement/welcome-back")>("@/lib/engagement/welcome-back");
   return { ...actual, welcomeBackPlacement: jest.fn(actual.welcomeBackPlacement) };
 });
-jest.mock("@/components/achievements/AchievementUnlockToast", () => {
+jest.mock("@/components/achievements/AchievementNotice", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { AchievementUnlockToast: () => <View testID="home-unlock-toast" /> };
+  return { AchievementNotice: () => <View testID="home-unlock-toast" /> };
 });
 jest.mock("@/components/notifications/WirdReminderBanner", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -576,24 +579,18 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     expect(vRes.getByText(interpolate(s.homeDueNew, { due: num(4), new: num(0) }))).toBeTruthy();
     vRes.unmount();
 
-    // Late notice below streak card
-    mockHabit = null;
+    // An achievement floats outside the scrolling dashboard
+    mockHabit = habitOverview(true, 1);
     jest.mocked(loadStudyState).mockResolvedValue(makeState({ kind: "home", reason: "done" }, queueOf([])));
-    jest.mocked(getUnseenUnlocks).mockResolvedValue([{ achievementId: "first_session", unlockedAt: "2026-11-25T08:00:00.000Z" } as AchievementUnlock]);
+    jest.mocked(getUnseenUnlocks).mockResolvedValue([{ achievementId: "first_review", unlockedAt: "2026-11-25T08:00:00.000Z" } as AchievementUnlock]);
     const vOrder = await home({ openDecks: false });
     await waitFor(() => expect(vOrder.getByTestId("home-unlock-toast")).toBeTruthy());
-    const order: string[] = [];
-    const walk = (node: ReturnType<typeof vOrder.toJSON>) => {
-      if (!node) return;
-      if (Array.isArray(node)) return node.forEach(walk);
-      if (typeof node.props.testID === "string") order.push(node.props.testID.replace(/-pending$/, ""));
-      (node.children ?? []).forEach((c) => typeof c !== "string" && walk(c));
-    };
-    walk(vOrder.toJSON());
-    expect(order.filter((id) => ["home-streak-card", "home-unlock-toast", "home-reminder-banner"].includes(id))).toEqual([
-      "home-streak-card", "home-unlock-toast", "home-reminder-banner",
-    ]);
+    const dashboard = within(vOrder.getByTestId("home-scroll"));
+    expect(dashboard.getByTestId("home-reminder-banner")).toBeTruthy();
+    expect(dashboard.queryByTestId("home-unlock-toast")).toBeNull();
     vOrder.unmount();
+    mockHabit = null;
+    jest.mocked(getUnseenUnlocks).mockResolvedValue([]);
 
     // Holds height when wird resolves to no plan
     mockWird = undefined;
@@ -728,6 +725,27 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     }
   });
 
+  it("prepares the saved reader tab after Home settles without navigating", async () => {
+    const previous = mockSettings.viewMode;
+    mockSettings.viewMode = "page";
+    mockPrefetch.mockClear();
+    mockDatabase.getFirstAsync.mockImplementation(async (sql: string) =>
+      sql.includes("last_mushaf_position")
+        ? { value: JSON.stringify({ mode: "page", page: 300 }) }
+        : sql.includes("WHERE v2_page = ?")
+          ? { surah: 18, ayah: 54 }
+          : null,
+    );
+    try {
+      const view = await home({ openDecks: false });
+      await waitFor(() => expect(mockPrefetch).toHaveBeenCalledWith("/(tabs)/mushaf"));
+      expect(mockRouterPush).not.toHaveBeenCalled();
+      view.unmount();
+    } finally {
+      mockSettings.viewMode = previous;
+    }
+  });
+
   it("orders empty decks under More decks, handles reading entry points, and gates guest auth promo", async () => {
     jest.mocked(getDeckTodayStats).mockImplementation(async (_db, id) =>
       id === SMART_DECK_IDS.mutashabihat ? { ...ZERO, total: 5, newCount: 1 } : { ...ZERO },
@@ -751,6 +769,20 @@ describe.each(["en", "ar"] satisfies ("en" | "ar")[])("Home screen in %s", (lang
     fireEvent.press(v2.getByText(s.continueReading));
     expect(consumePendingDeepLink()).toEqual({ surah: 7, ayah: 12 });
     v2.unmount();
+
+    mockDatabase.getFirstAsync.mockImplementation(async (sql: string) =>
+      sql.includes("last_mushaf_position")
+        ? { value: JSON.stringify({ mode: "page", page: 121 }) }
+        : sql.includes("FROM page_map")
+          ? { surah_start: 5, ayah_start: 77 }
+          : sql.includes("WHERE v2_page = ?")
+            ? { surah: 5, ayah: 78 }
+            : null,
+    );
+    const saved = await home({ openDecks: false });
+    fireEvent.press(saved.getByText(s.continueReading));
+    expect(consumePendingDeepLink()).toEqual({ surah: 5, ayah: 78 });
+    saved.unmount();
 
     mockAuthState.user = null;
     mockSyncConfigured = false;
@@ -787,12 +819,48 @@ describe("achievement notice queue", () => {
     achievementId, unlockedAt: "2026-11-01T00:00:00.000Z", seenAt: null, localPayload: {}, publicPayload: {},
   });
 
+  it("groups small awards and shows the strongest overlapping achievement once", () => {
+    const small = ["first_review", "first_ayah_reviewed"];
+    expect(nextCelebration(small.map(unlock))).toMatchObject({ ids: small, moreCount: 1 });
+    for (const ids of [
+      ["juz_22_completed", "first_juz_completed", "first_surah_completed"],
+      ["five_juz_completed", "juz_02_completed"],
+      ["ten_juz_completed", "juz_01_completed"],
+      ["fifteen_juz_completed", "juz_27_completed"],
+      ["quran_complete", "juz_18_completed", "fifteen_juz_completed"],
+      ["streak_365", "streak_30", "streak_100"],
+    ]) {
+      const result = nextCelebration([...ids].reverse().map(unlock));
+      expect(result?.unlock.achievementId).toBe(ids[0]);
+      expect(result?.ids).toHaveLength(ids.length);
+    }
+    expect(nextCelebration(["first_private_note", "reviews_1000", "streak_30"].map(unlock))?.ids).toEqual(["reviews_1000"]);
+    for (const id of ["streak_30", "streak_100", "reviews_1000", "reviews_5000", "first_surah_completed", "juz_01_completed"]) {
+      expect(celebrationTier(id)).toBe("milestone");
+    }
+    for (const id of ["streak_365", "five_juz_completed", "ten_juz_completed", "fifteen_juz_completed", "quran_complete"]) {
+      expect(celebrationTier(id)).toBe("special");
+    }
+    for (const id of ["streak_7", "reviews_500", "first_review", "longest_ayah_reviewed"]) expect(celebrationTier(id)).toBe("toast");
+  });
+  it("does not repeat a khatm or a session streak, but a lifetime count is distinct", () => {
+    const recorded = new Set([KHATM_KEY, celebratedKey("2026-01-01", 30), celebratedKey("life", 100)]);
+    const queue = ["quran_complete", "juz_15_completed", "streak_30", "streak_100"].map(unlock);
+    expect(unlocksBesideMoment(queue, null, recorded).shown).toEqual([unlock("streak_100")]);
+    expect(unlocksBesideMoment(queue, null, undefined, true).covered).toEqual(["quran_complete", "juz_15_completed"]);
+  });
+  it("gives a fresh 365-day badge its screen without replaying a recorded streak", () => {
+    const badges = ["streak_365", "streak_100", "streak_7"].map(unlock);
+    expect(unlocksBesideMoment(badges, 365).shown).toEqual([unlock("streak_365")]);
+    expect(unlocksBesideMoment([badges[0]!], null, new Set([celebratedKey("2026-01-02", 365)])).shown).toEqual([]);
+    expect(unlocksBesideMoment([unlock("streak_7")], 7).shown).toEqual([]);
+  });
   it("preserves visible notice order, promotes newest unseen, and defers milestone streak badges (GR3)", () => {
     expect(mergeUnlockQueue([unlock("first_review")], [unlock("newer"), unlock("first_review")]).map((e) => e.achievementId)).toEqual(["first_review", "newer"]);
     expect(mergeUnlockQueue([], [unlock("b"), unlock("a")]).map((e) => e.achievementId)).toEqual(["b", "a"]);
 
     const queue = [unlock("streak_30"), unlock("streak_7"), unlock("first_review"), unlock("streak_100")];
-    const beside = unlocksBesideMoment(queue, 30);
+    const beside = unlocksBesideMoment(queue, 40);
     expect(beside.shown.map((e) => e.achievementId)).toEqual(["first_review", "streak_100"]);
     expect(beside.covered).toEqual(["streak_30", "streak_7"]);
     expect(unlocksBesideMoment(queue, null)).toEqual({ shown: queue, covered: [] });

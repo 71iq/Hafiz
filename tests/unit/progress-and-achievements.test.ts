@@ -4,6 +4,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import {
   backfillAchievements,
   getUnseenUnlocks,
+  markAchievementsSeen,
   recordAchievementEvent,
   subscribeAchievementUnlocks,
 } from "@/lib/achievements/queries";
@@ -157,6 +158,40 @@ describe("streak achievements from habit days (D-44, D-17)", () => {
     unsubscribe();
     await store.close();
     jest.useRealTimers();
+  });
+
+  it("earns a 365-day badge once, after 364 qualifying days plus one", async () => {
+    putDays(addDays(TODAY, -364), Array(364).fill("done"));
+    await backfillAchievements(store.db);
+    expect(streakUnlocks()).not.toContain("streak_365");
+    putDays(TODAY, ["done"]);
+    await backfillAchievements(store.db, { notify: true });
+    await backfillAchievements(store.db, { notify: true });
+    expect(heard.map((entry) => entry.achievementId)).toEqual(["streak_365"]);
+    expect(heard[0]?.publicPayload).toEqual({ streak: 365 });
+  });
+
+  it("counts any 15 distinct juz, keeps the full backfill, and acknowledges the group without deleting badges", async () => {
+    for (let juz = 2; juz <= 16; juz++) {
+      store.sql.prepare("INSERT INTO quran_text (surah, ayah, text_uthmani, text_clean) VALUES (?, 1, '', '')").run(juz);
+      store.sql.prepare("INSERT INTO juz_map VALUES (?, ?, 1, 1)").run(juz, juz);
+      store.sql.prepare(`INSERT INTO study_cards
+        (id, deck_id, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, state, created_at, updated_at)
+        VALUES (?, 'test', ?, 1, 1, 1, 1, 1, ?, ?, ?)`).run(`${juz}:1`, AT, juz === 16 ? 1 : 2, AT, AT);
+    }
+    await backfillAchievements(store.db);
+    const ids = async () => (await getUnseenUnlocks(store.db)).map((entry) => entry.achievementId);
+    expect(await ids()).not.toContain("fifteen_juz_completed");
+    store.sql.exec("UPDATE study_cards SET state = 2 WHERE id = '16:1'");
+    await backfillAchievements(store.db, { notify: true });
+    expect(heard.map((entry) => entry.achievementId)).toEqual(["juz_16_completed", "fifteen_juz_completed"]);
+    expect(heard[1]?.publicPayload).toEqual({ completedJuz: 15 });
+    const group = await ids();
+    expect(group.length).toBeGreaterThan(15);
+    await markAchievementsSeen(store.db, group);
+    await backfillAchievements(store.db);
+    expect(await ids()).toHaveLength(0);
+    expect(store.sql.prepare("SELECT COUNT(*) AS n FROM achievement_unlocks").get()?.n).toBe(group.length);
   });
 
   it("counts wird days, not review days, and unlocks even without study_log rows", async () => {

@@ -1,4 +1,6 @@
 import { useContext, useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useAuthStore } from "@/lib/auth/store";
+import { subscribeSyncCompleted, syncChangedLocalData } from "@/lib/sync/events";
 import { useIsFocused } from "@react-navigation/native";
 import { router } from "expo-router";
 import { AuthReopenSurfaces } from "@/components/auth/AuthReopenSurfaces";
@@ -19,7 +21,7 @@ import { SelectionProvider, useSelection } from "@/lib/selection/context";
 import { SelectionStoreContext, type SelectionStore } from "@/lib/selection/store";
 import { SurahHeader } from "@/components/mushaf/SurahHeader";
 import { AyahBlock } from "@/components/mushaf/AyahBlock";
-import { PageMushaf } from "@/components/mushaf/PageMushaf";
+import { PageMushaf, prepareReaderPages } from "@/components/mushaf/PageMushaf";
 import { GoToNavigator, type GoToTab, type GoToTarget } from "@/components/mushaf/GoToNavigator";
 import { MushafIndicator } from "@/components/mushaf/MushafIndicator";
 import { MushafSlider } from "@/components/mushaf/MushafSlider";
@@ -161,8 +163,37 @@ type MushafItem =
     };
 
 export default function MushafScreen() {
+  const owner = useAuthStore((state) => state.user?.id ?? null);
+  const initialized = useAuthStore((state) => state.isInitialized);
+  const [session, setSession] = useState({ owner, initialized, key: 0 });
+  if (owner !== session.owner || initialized !== session.initialized) {
+    // The startup session can arrive after this screen consumed a link.
+    // Keep that active navigation, but reset all reader state on account changes.
+    const firstIdentity = !session.initialized && session.owner === null;
+    const reset = owner !== session.owner && !firstIdentity;
+    setSession({ owner, initialized, key: reset ? session.key + 1 : session.key });
+  }
+  return <ReaderSession key={session.key} />;
+}
+
+function ReaderSession() {
+  const isFocused = useIsFocused();
+  const visited = useRef(isFocused);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (isFocused) visited.current = true;
+    // A pull can replace the saved page while the tab is still warming on Home.
+    return subscribeSyncCompleted((summary) => {
+      if (
+        !isFocused &&
+        (summary.accountRestored || summary.localDataReplaced || (!visited.current && syncChangedLocalData(summary)))
+      ) {
+        setRevision((value) => value + 1);
+      }
+    });
+  }, [isFocused]);
   return (
-    <WordInteractionProvider>
+    <WordInteractionProvider key={revision}>
       <SelectionProvider>
         <MushafInteractionBridge />
       </SelectionProvider>
@@ -239,6 +270,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   const tapRevealGuardUntilRef = useRef(0);
   const suspendFollowRef = useRef<() => void>(() => {});
   const onBeforeEnterFocusRef = useRef<() => void>(() => {});
+  const [initialTargetPending, setInitialTargetPending] = useState(false);
   const navigateToTargetRef = useRef<(target: MushafTarget, animated?: boolean) => void>(() => {});
 
   // Header slides/fades out AND collapses its height so the list fills the freed vertical space.
@@ -266,6 +298,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   // Hide mode: revealed ayahs (key to page) live here so virtualization never re-hides them.
   const [verseReveals, setVerseReveals] = useState<VerseReveals>(NO_VERSE_REVEALS);
   const [hifzEnabled, setHifzEnabled] = useState(false);
+  const [indexFailed, setIndexFailed] = useState(false);
   const [mushafIndex, setMushafIndex] = useState<MushafIndex | null>(null);
   const [verseTopAyah, setVerseTopAyah] = useState<{ surah: number; ayah: number } | null>(null);
   const isPageMode = viewMode === "page";
@@ -321,6 +354,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
         if (!cancelled) setMushafIndex(index);
       })
       .catch((e) => {
+        if (!cancelled) setIndexFailed(true);
         console.warn("[Mushaf] failed to load index:", e);
       });
     return () => {
@@ -506,6 +540,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   );
 
   const {
+    positionReady,
     markDeliberateMovement,
     arrival,
     startArrival,
@@ -517,6 +552,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
     restoreReturn,
   } = useMushafPosition({
     db,
+    isFocused,
     viewMode,
     setViewMode,
     isPageMode,
@@ -529,6 +565,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
     topAyah,
     topAyahRef,
     mushafIndex,
+    indexFailed,
     readerOverlayOpen,
     tapRevealGuardUntilRef,
     goToPageRef,
@@ -539,10 +576,19 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
     navigateToTargetRef,
   });
 
+  // On a direct open there may be no Home preload. Start the immutable reads
+  // alongside restoration, without mounting the list at a provisional page.
+  useEffect(() => {
+    if (!isPageMode || positionReady) return;
+    void prepareReaderPages(db).catch(() => {
+      // PageMushaf retries on mount and owns the visible error state.
+    });
+  }, [db, isPageMode, positionReady]);
+
   // A running recitation highlights the ayah being recited, ahead of an arrival highlight.
   const { rangeState: recitation, session: audioSession } = useAyahAudio();
   const recitingKey =
-    recitation.active && recitation.currentAyah
+    isFocused && recitation.active && recitation.currentAyah
       ? `${recitation.currentAyah.surah}:${recitation.currentAyah.ayah}`
       : null;
   const displayedHighlightKey = recitingKey ?? highlightedKey;
@@ -608,6 +654,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
       resetHifzForNavigation();
       suspendFollowRef.current();
       setRetryTarget(null);
+      if (!positionReady && isPageMode) setInitialTargetPending(true);
       void scrollToTarget(target, animated, isCurrent)
         .then((result) => {
           // Measurement never confirmed the target: offer an explicit retry instead of guessing.
@@ -617,10 +664,13 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
           console.warn("[Mushaf] target navigation failed:", e);
         })
         .finally(() => {
-          if (isCurrent()) startArrival(target);
+          if (isCurrent()) {
+            setInitialTargetPending(false);
+            startArrival(target);
+          }
         });
     },
-    [pauseFocusAutoScroll, resetHifzForNavigation, scrollToTarget, startArrival],
+    [isPageMode, pauseFocusAutoScroll, positionReady, resetHifzForNavigation, scrollToTarget, startArrival],
   );
   navigateToTargetRef.current = navigateToTarget;
 
@@ -849,7 +899,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   } = useFollowRecitation({
     followEnabled: audioFollow,
     rangeActive: recitation.active,
-    recitingAyah: recitation.active ? recitation.currentAyah : null,
+    recitingAyah: isFocused && recitation.active ? recitation.currentAyah : null,
     follow: followRecitedAyah,
   });
   suspendFollowRef.current = suspendFollow;
@@ -984,7 +1034,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
     [displayedHighlightKey, fontSize, highlightedWord, verseHideMode, verseReveals],
   );
 
-  if (loading && !isPageMode) {
+  if (isPageMode ? !positionReady || initialTargetPending : loading) {
     return <MushafLoadingSkeleton />;
   }
 
@@ -1183,7 +1233,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
 
         <WordDetailSheet />
         <SelectionActionBar />
-        <WebSelectionMenu />
+        {isFocused && <WebSelectionMenu />}
 
         {/* Bottom page rail / Hifz controls — fades with chrome */}
         {(showBottomSlider || showHifzControls) && (

@@ -5,6 +5,9 @@
  */
 
 import { isArabicDiacriticCode, stripArabicDiacritics } from "@/lib/arabic";
+import { mushafWordTexts } from "@/lib/mushaf/glyph-words";
+import type { RootOccurrence } from "@/lib/search/results";
+import { uthmaniIndexOfPlainWords } from "@/lib/word/plain-word-index";
 import { setFifo } from "@/lib/bounded-cache";
 
 export type HighlightSegment = { text: string; highlight: boolean };
@@ -62,9 +65,39 @@ function getStrippedIndex(original: string): StrippedIndex {
  * Every non-overlapping match of `term` in `original`, ignoring Arabic diacritics on both sides.
  * A match keeps the marks that follow its last letter, so the highlight covers whole letters.
  */
-export function arabicMatchRanges(original: string, term: string): MatchRange[] {
+export function arabicMatchRanges(
+  original: string,
+  term: string,
+  verse?: { text_search?: string; surah: number; ayah: number },
+): MatchRange[] {
   const needle = stripArabicDiacritics(term.trim());
   if (!needle) return [];
+  // SQLite searches the plain spelling. Project matching words back onto the
+  // original Unicode, including joined vocatives and different alef/ya spellings.
+  if (verse?.text_search) {
+    const plain = verse.text_search;
+    const words = Array.from(plain.matchAll(/\S+/g));
+    const displayed = Array.from(original.matchAll(/[^\s۞۩﴿﴾0-9٠-٩]+/g));
+    const index = uthmaniIndexOfPlainWords(
+      words.map((word) => word[0]),
+      verse.surah,
+      verse.ayah,
+    );
+    if (index.length > 0 && index[index.length - 1] === displayed.length - 1) {
+      const matches: MatchRange[] = [];
+      for (let at = plain.indexOf(needle); at >= 0; at = plain.indexOf(needle, at + needle.length)) {
+        const first = words.findIndex((word) => word.index + word[0].length > at);
+        const last = words.findIndex((word) => word.index + word[0].length >= at + needle.length);
+        const start = displayed[index[first]].index;
+        const endWord = displayed[index[last]];
+        const end = endWord.index + endWord[0].length;
+        const previous = matches.at(-1);
+        if (previous && previous[1] > start) matches[matches.length - 1] = [previous[0], end];
+        else matches.push([start, end]);
+      }
+      if (matches.length) return matches;
+    }
+  }
   const { stripped, positions } = getStrippedIndex(original);
   const len = original.length;
   const ranges: MatchRange[] = [];
@@ -99,7 +132,22 @@ export function plainMatchRanges(original: string, term: string): MatchRange[] {
   return ranges;
 }
 
-/** The one occurrence a root result points at: the stored word, or its letters without diacritics. */
+/** Root rows contain stems, often the same stem several times. Word positions
+ * identify the actual inflected tokens, even where the word table joins two. */
+export function rootMatchRanges(row: RootOccurrence, positions: readonly number[]): MatchRange[] {
+  const words = mushafWordTexts(row.surah, row.ayah, row.text_uthmani, row.text_qcf2 ?? "");
+  const matches: MatchRange[] = [];
+  const selected = new Set(positions);
+  let cursor = 0;
+  for (const [i, word] of words.entries()) {
+    const start = row.text_uthmani.indexOf(word, cursor);
+    if (start < 0) break;
+    cursor = start + word.length;
+    if (selected.has(i + 1)) matches.push([start, cursor]);
+  }
+  return matches.length ? matches : wordMatchRange(row.text_uthmani, row.word_text);
+}
+
 export function wordMatchRange(original: string, wordText: string): MatchRange[] {
   const index = wordText ? original.indexOf(wordText) : -1;
   if (index >= 0) return [[index, index + wordText.length]];
@@ -151,7 +199,8 @@ function snippetWindow(text: string, ranges: readonly MatchRange[], maxWords = 1
   }
   const before = Math.min(5, Math.floor(maxWords / 3));
   const first = Math.max(0, Math.min(anchorWord - before, wordCount - maxWords));
-  return { start: starts[first], end: ends[first + maxWords - 1] };
+  const end = Math.max(ends[first + maxWords - 1], ranges[0]?.[1] ?? 0);
+  return { start: starts[first], end };
 }
 
 /** Splits `text` into highlighted and plain pieces, limited to a snippet window when one is given. */
