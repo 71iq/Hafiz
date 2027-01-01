@@ -38,6 +38,7 @@ import {
   WIDGET_MAX_DAY_ENTRIES,
   WIDGET_MAX_ENTRIES,
   WIDGET_TIMELINE_VERSION,
+  type WidgetDaylight,
   type WidgetEntry,
   type WidgetEntryContent,
   type WidgetTimeline,
@@ -242,6 +243,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
   const maghribOf = (date: LocalDate): Date | null => clockInput.prayers(date)?.maghrib ?? null;
 
   const routines = new Map<LocalDate, ReturnType<typeof awakeRoutine>>();
+  const daylight: WidgetDaylight[] = [];
   const appearancePoints = new Set<number>();
   const hardPoints: number[] = [nowMs];
   const softPoints: number[] = [];
@@ -249,10 +251,21 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     const date = addDays(today, offset);
     const times = timesFor(date);
     const friday = input.kahf === true && clock.weekdayOf(date) === 5;
-    const maghrib = maghribOf(date) ?? clock.at(date, KAHF_FALLBACK_END);
+    const prayers = clockInput.prayers(date);
+    const maghrib = prayers?.maghrib ?? clock.at(date, KAHF_FALLBACK_END);
     const { hard, soft } = changePoints(times, clock.at(date, 12 * 60), friday, maghrib);
     hardPoints.push(clock.at(date, 0).getTime(), ...hard);
     if (input.showZayt) {
+      // Use only the existing offline timetable. Fall back to the illustrated
+      // 07:00 sunrise and 18:00 sunset when the two transition windows overlap.
+      const rise = prayers ? Math.round(clock.minutesOf(prayers.sunrise) / 60) : 7;
+      const set = prayers ? Math.round(clock.minutesOf(prayers.maghrib) / 60) : 18;
+      const usable = rise >= 1 && set <= 23 && set - rise >= 4 && set - rise <= 20;
+      daylight.push({
+        startsAt: clock.at(date, 0).getTime(),
+        sunriseHour: usable ? rise : 7,
+        sunsetHour: usable ? set : 18,
+      });
       const routine = awakeRoutine(input.routineFor?.(date), times);
       routines.set(date, routine);
       for (const minute of GROVE_MINUTES) appearancePoints.add(+clock.at(date, minute));
@@ -500,6 +513,7 @@ export function buildWidgetTimelineWithPicks(input: WidgetBuildInput): {
     direction: input.language === "ar" ? "rtl" : "ltr",
     colorMode: input.appearance.colorMode,
     colors: input.appearance.colorMode === "fixed" ? input.appearance.colors : null,
+    daylight,
     entries,
   };
   // Over 65,536 bytes: end a day earlier until it fits.

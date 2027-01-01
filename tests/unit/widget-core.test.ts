@@ -978,7 +978,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(ktSet("TAPS")).toEqual([...WIDGET_TAPS].sort());
     expect(ktSet("LINE_TAPS")).toEqual([...WIDGET_LINE_TAPS].sort());
     expect(timelineKt).toContain(`const val MAX_TIER = ${WIDGET_MAX_TIER}`);
-    expect(timelineKt).toContain("const val VERSION = 6");
+    expect(timelineKt).toContain("const val VERSION = 7");
     expect(timelineKt).toContain('private val MONTH_KEYS = setOf("label", "short", "percent")');
     expect(timelineKt).toMatch(/"week",\s+"month", "contentDescription"/);
 
