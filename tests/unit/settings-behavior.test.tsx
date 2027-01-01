@@ -1,5 +1,5 @@
 import React, { memo, useLayoutEffect } from "react";
-import { Dimensions, I18nManager, Platform, Text } from "react-native";
+import { Appearance, Dimensions, I18nManager, Platform, Text } from "react-native";
 import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react-native";
 import { MushafPage, type PageLineLayout } from "@/components/mushaf/MushafPage";
 import { SurahHeader } from "@/components/mushaf/SurahHeader";
@@ -165,6 +165,17 @@ afterEach(() => {
 });
 
 describe("settings contracts", () => {
+  it("releases the native override when returning to System from an explicit theme", async () => {
+    const appearance = jest.spyOn(Appearance, "setColorScheme").mockImplementation(() => {});
+    const { result } = await renderLoadedSettings(createFixture({ theme: "dark" }));
+    await waitFor(() => expect(mockSetColorScheme).toHaveBeenCalledWith("dark"));
+    appearance.mockClear();
+    await act(async () => {
+      await result.current.setTheme("system");
+    });
+    await waitFor(() => expect(appearance).toHaveBeenCalledWith("unspecified"));
+  });
+
   it("validates font scales, daily/timing bounds, theme palettes/visuals, rgba clamping, and sync classification", () => {
     expect(FONT_SIZE_STEPS).toHaveLength(10);
     expect(FONT_SIZE_LINE_HEIGHTS).toHaveLength(FONT_SIZE_STEPS.length);

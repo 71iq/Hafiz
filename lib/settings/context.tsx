@@ -8,7 +8,7 @@ import React, {
   useRef,
   useLayoutEffect,
 } from "react";
-import { Platform, useWindowDimensions, View } from "react-native";
+import { Appearance, Platform, useWindowDimensions, View } from "react-native";
 import { useColorScheme as useNativeWindColorScheme, vars } from "nativewind";
 import type { AppDatabase, DatabaseExecutor } from "@/lib/database/types";
 import { useDatabaseStatus } from "@/lib/database/provider";
@@ -730,10 +730,15 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         : vars(THEME_PALETTES[effectiveTheme].variables),
     [effectiveTheme],
   );
-  const nativeWindScheme = isDark ? "dark" : "light";
+  const nativeWindScheme = Platform.OS !== "web" && values.theme === "system" ? "system" : isDark ? "dark" : "light";
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setColorScheme(nativeWindScheme));
+    const frame = requestAnimationFrame(() => {
+      // RN 0.83 uses "unspecified" to follow the device. NativeWind's system setter
+      // passes null, and writing the resolved palette pins Android to that mode.
+      if (nativeWindScheme === "system") Appearance.setColorScheme("unspecified");
+      else setColorScheme(nativeWindScheme);
+    });
     return () => cancelAnimationFrame(frame);
   }, [nativeWindScheme, setColorScheme]);
 

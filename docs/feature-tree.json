@@ -1937,7 +1937,7 @@
         },
         {
           "id": "settings.general",
-          "title": "General: language, theme, font, marker, size, reading mode, vibration",
+          "title": "General: language, live System theme and explicit palettes, font, marker, size, reading mode, vibration",
           "kind": "widget",
           "cases": ["SET-02", "SET-07", "SET-17"],
           "uses": ["reader.settings"],
