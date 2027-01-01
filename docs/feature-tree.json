@@ -1576,7 +1576,7 @@
         },
         {
           "id": "hifz.memorize",
-          "title": "New memorization: new lines",
+          "title": "New memorization: a single line or line range in the lesson and second look",
           "kind": "screen",
           "cases": ["PLAN-08"],
           "uses": ["wird.minimum", "wird.sessioncards", "wird.zayt", "hifz.setup.repetitions", "study.endscreen"],
