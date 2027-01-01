@@ -30,24 +30,21 @@ const skies = {
   calm: ["#c9d6e2", "#f4f0dc", "#aec6bc", "#839f98", "#445f62", 0.29, "cloud"],
 };
 
-function grove([top, horizon, far, middle, near, y, sky], wide, phase) {
-  const w = wide ? 1500 : 900,
-    h = wide ? 600 : 900;
+function grove([top, horizon, far, middle, near, y, sky], wide, phase, compact = false) {
+  const w = compact ? 960 : wide ? 1500 : 900,
+    h = compact ? 240 : wide ? 600 : 900;
   const x = wide ? 0.505 : 0.867,
-    r = wide ? 46 : 48;
+    r = compact ? 16 : wide ? 46 : 48;
   const night = sky === "moon",
     dark = night || sky === "sunset" || sky === "dim";
   // Keep the arc between both reading directions on wide cards and clear
   // of the centered count and line on the square card.
   const sunX = (phase == null ? x : wide ? 0.403 + 0.194 * phase : 0.785 + 0.117 * phase) * w;
-  const sunY =
-    (phase == null
-      ? !wide && night
-        ? 0.13
-        : y
-      : wide
-        ? 0.114 + 0.244 * (2 * phase - 1) ** 2
-        : 0.095 + 0.09 * (2 * phase - 1) ** 2) * h;
+  // Short cards center-crop aggressively. Lower their arc so even the
+  // highest sun clears the top edge on the 210 x 40 strip.
+  const arc = (2 * (phase ?? 0.5) - 1) ** 2;
+  const height = compact ? 0.26 + 0.13 * arc : wide ? 0.114 + 0.244 * arc : 0.114 + 0.065 * arc;
+  const sunY = (phase == null ? (!wide && night ? 0.13 : y) : height) * h;
   const tree = (x, y, s) => `<use xlink:href="#tree" transform="translate(${x * w} ${y * h}) scale(${s})"/>`;
   const disc = (cx, cy, radius, fill, opacity) =>
     `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${fill}" opacity="${opacity}"/>`;
@@ -91,7 +88,7 @@ function grove([top, horizon, far, middle, near, y, sky], wide, phase) {
     ${disc(sunX, sunY, r * 4.3, "url(#aura)", 1)}
     ${disc(sunX, sunY, r * 1.36, light, 0.18)}
     ${disc(sunX, sunY, r, light, sky === "cloud" ? 0.45 : 1)}
-    ${night ? disc(sunX - 11, sunY + 18, r * 0.17, "#f5dcaa", 0.44) + disc(sunX + 16, sunY - 16, r * 0.12, "#f5dcaa", 0.5) : ""}
+    ${night ? disc(sunX - (compact ? 4 : 11), sunY + (compact ? 6 : 18), r * 0.17, "#f5dcaa", 0.44) + disc(sunX + (compact ? 5 : 16), sunY - (compact ? 5 : 16), r * 0.12, "#f5dcaa", 0.5) : ""}
     ${
       dark
         ? ""
@@ -101,8 +98,8 @@ function grove([top, horizon, far, middle, near, y, sky], wide, phase) {
     </g>`
     }
     ${hills}
-    ${tree(0.109, 0.896, wide ? 0.56 : 0.93)}${tree(0.88, 0.84, wide ? 0.5 : 0.82)}${tree(0.946, 0.867, wide ? 0.75 : 1.01)}
-    ${tree(0.22, 0.93, 0.39)}${tree(0.687, 0.826, 0.28)}${tree(0.314, 0.842, 0.25)}
+    ${tree(0.109, 0.896, compact ? 0.24 : wide ? 0.56 : 0.93)}${tree(0.88, 0.84, compact ? 0.22 : wide ? 0.5 : 0.82)}${tree(0.946, 0.867, compact ? 0.31 : wide ? 0.75 : 1.01)}
+    ${tree(0.22, 0.93, compact ? 0.16 : 0.39)}${tree(0.687, 0.826, compact ? 0.13 : 0.28)}${tree(0.314, 0.842, compact ? 0.11 : 0.25)}
     <rect width="100%" height="100%" fill="url(#veil)"/>
   </svg>`;
 }
@@ -195,7 +192,7 @@ const registry = [
   "import com.anonymous.hafiz.R.drawable",
   "",
   "internal object GroveImages {",
-  "  class Pair(val square: Int, val wide: Int)",
+  "  class Crops(val square: Int, val wide: Int, val compact: Int)",
 ];
 for (const [name, stops] of Object.entries(palettes)) {
   registry.push("", "  val " + name + " = arrayOf(");
@@ -208,12 +205,12 @@ for (const [name, stops] of Object.entries(palettes)) {
         : name === "goldSun" || i < 2
           ? "rays"
           : "sun";
-    for (const wide of [false, true]) {
-      const svg = grove([...palette(stops, i), 0, feature], wide, i / 23);
-      const file = path.join(androidRes, "drawable-nodpi", stem + (wide ? "_wide" : "_sq") + ".webp");
+    for (const crop of ["sq", "wide", "compact"]) {
+      const svg = grove([...palette(stops, i), 0, feature], crop !== "sq", i / 23, crop === "compact");
+      const file = path.join(androidRes, "drawable-nodpi", stem + "_" + crop + ".webp");
       await sharp(Buffer.from(svg)).webp({ quality: 91, effort: 5 }).toFile(file);
     }
-    registry.push("    Pair(drawable." + stem + "_sq, drawable." + stem + "_wide),");
+    registry.push(`    Crops(drawable.${stem}_sq, drawable.${stem}_wide, drawable.${stem}_compact),`);
   }
   registry.push("  )");
 }

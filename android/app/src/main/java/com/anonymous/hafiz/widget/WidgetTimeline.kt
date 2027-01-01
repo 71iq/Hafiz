@@ -362,8 +362,7 @@ object WidgetSelector {
     val next = if (index + 1 < entries.size) entries[index + 1].startsAt else timeline.expiresAt
     val entry = entries[index]
     val sky = if (entry.pose == null || entry.state == "day_off") null else {
-      val day = timeline.daylight.lastOrNull { it.startsAt <= nowMs }
-      day?.let { GroveSky.at(it, nowMs, zone, entry) }
+      GroveSky.at(timeline.daylight, nowMs, zone, entry)
     }
     return WidgetSelection.Entry(entry, minOf(next, sky?.nextAt ?: next), sky)
   }

@@ -23,29 +23,45 @@ data class GroveSky(
     else -> "day"
   }
 
-  fun image(wide: Boolean, dark: Boolean): Int {
+  fun image(wide: Boolean, dark: Boolean, compact: Boolean = false): Int {
     val frames = when {
       !daylight -> if (gold) GroveImages.goldMoon else GroveImages.moon
       gold -> if (dark) GroveImages.dimGoldSun else GroveImages.goldSun
       else -> if (dark) GroveImages.dimSun else GroveImages.sun
     }
-    return if (wide) frames[frame].wide else frames[frame].square
+    val images = frames[frame]
+    return when {
+      compact -> images.compact
+      wide -> images.wide
+      else -> images.square
+    }
   }
 
   companion object {
     private const val HOUR = 3_600_000L
     private const val HALF = HOUR / 2
 
-    fun at(day: WidgetDaylight, now: Long, zone: TimeZone, entry: WidgetEntry): GroveSky {
+    fun at(days: List<WidgetDaylight>, now: Long, zone: TimeZone, entry: WidgetEntry): GroveSky? {
+      val i = days.indexOfLast { it.startsAt <= now }
+      val day = days.getOrNull(i) ?: return null
       // Use the current wall-clock offset, not elapsed time since midnight.
       // A DST jump or a delayed launcher refresh selects the active frame directly.
       val local = now + zone.getOffset(now)
       val hour = (local / HOUR % 24).toInt()
-      val rise = day.sunriseHour
-      val set = day.sunsetHour
-      val daylight = hour in rise until set
+      // Both sides of midnight must use the same two endpoints even when
+      // tomorrow's sunset rounds to a different hour. At the edge of the
+      // published week use the nearest known day.
+      val previous = if (hour < day.sunriseHour) days.getOrNull(i - 1) else null
+      val next = if (hour >= day.sunsetHour) days.getOrNull(i + 1) else null
+      val rise = (next ?: day).sunriseHour
+      val set = (previous ?: day).sunsetHour
+      val daylight = hour in day.sunriseHour until day.sunsetHour
       val duration = if (daylight) set - rise else 24 - (set - rise)
-      val elapsed = if (daylight) hour - rise else (hour - set + 24) % 24
+      val elapsed = when {
+        daylight -> hour - rise
+        hour < day.sunriseHour -> 24 - set + hour
+        else -> hour - set
+      }
       val last = elapsed == duration - 1
       val secondHalf = local % HOUR >= HALF
       // Each arc has two half-hour frames at either end. Spread the whole
@@ -53,6 +69,7 @@ data class GroveSky(
       val frame = when {
         elapsed == 0 -> if (secondHalf) 1 else 0
         last -> if (secondHalf) 23 else 22
+        duration == 3 -> 12
         else -> 2 + (19.0 * (elapsed - 1) / (duration - 3)).roundToInt()
       }
       val step = if (elapsed == 0 || last) HALF else HOUR

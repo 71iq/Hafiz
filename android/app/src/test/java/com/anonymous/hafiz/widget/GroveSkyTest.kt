@@ -36,6 +36,8 @@ class GroveSkyTest {
       for (gold in listOf(true, false)) {
         val ids = frames.map { it.copy(gold = gold).image(wide, dark) }
         assertEquals(28, ids.toSet().size)
+        val short = frames.map { it.copy(gold = gold).image(true, dark, compact = true) }
+        assertEquals(28, short.toSet().size)
       }
     }
   }
@@ -51,8 +53,8 @@ class GroveSkyTest {
     assertSame(next, after.entry)
     assertEquals(23, after.sky!!.frame)
     assertEquals(at(1200), after.nextBoundary)
-    assertFalse(GroveSky.at(shifted, at(1200), zone, entry).daylight)
-    assertTrue(GroveSky.at(shifted, at(1200), zone, entry.copy(state = "done")).gold)
+    assertFalse(GroveSky.at(listOf(shifted), at(1200), zone, entry)!!.daylight)
+    assertTrue(GroveSky.at(listOf(shifted), at(1200), zone, entry.copy(state = "done"))!!.gold)
   }
 
   @Test fun disabledAndRestDayCardsDoNotRequestHourlyRefreshes() {
@@ -66,11 +68,23 @@ class GroveSkyTest {
     assertTrue(WidgetSelector.select(timeline, at(360), TimeZone.getTimeZone("UTC")) is WidgetSelection.Neutral)
   }
 
+  @Test fun theMoonKeepsOneArcAcrossTwoDifferentDates() {
+    val days = listOf(day, WidgetDaylight(at(1440), 7, 19))
+    val start = GroveSky.at(days, at(23 * 60), zone, entry)!!
+    val next = GroveSky.at(days, at(1440), zone, entry)!!
+    assertTrue(next.frame > start.frame)
+    val early = listOf(day, WidgetDaylight(at(1440), 5, 17))
+    val evening = GroveSky.at(early, at(23 * 60), zone, entry)!!
+    val morning = GroveSky.at(early, at(1440), zone, entry)!!
+    assertTrue(morning.frame > evening.frame)
+    assertTrue(evening.frame > start.frame)
+  }
+
   @Test fun realClockChangesSkipOrRepeatTheLocalHour() {
     val newYork = TimeZone.getTimeZone("America/New_York")
     for (instant in listOf(1_772_953_200_000L, 1_793_512_800_000L)) {
-      val before = GroveSky.at(day, instant - 1, newYork, entry)
-      val after = GroveSky.at(day, instant, newYork, entry)
+      val before = GroveSky.at(listOf(day), instant - 1, newYork, entry)!!
+      val after = GroveSky.at(listOf(day), instant, newYork, entry)!!
       assertEquals(instant, before.nextAt)
       assertEquals(instant + 3_600_000, after.nextAt)
       val repeated = newYork.getOffset(instant) < newYork.getOffset(instant - 1)

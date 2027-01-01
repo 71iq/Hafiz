@@ -284,11 +284,11 @@ object WidgetRenderer {
     // Week row colors: label, open-day flame, kept and empty dots. 0 keeps the System theme's own.
     var weekColors = listOf(Tone.of(0), Tone.of(0), Tone.of(0))
     if (sky != null) {
-      val rounded = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) roundedScene(context, sky.images(bucket.wideScene).pick(night), size) else null
+      val rounded = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) roundedScene(context, sky.images(bucket).pick(night), size) else null
       if (rounded != null) {
         views.setImageViewBitmap(R.id.widget_scene, rounded)
       } else {
-        setImage(context, views, R.id.widget_scene, sky.images(bucket.wideScene), night)
+        setImage(context, views, R.id.widget_scene, sky.images(bucket), night)
       }
       setColor(views, R.id.widget_count, "setTextColor", sky.ink { if (entry.flame == "lit") it.lit else it.primary }, night)
       setColor(views, R.id.widget_line, "setTextColor", sky.ink { it.primary }, night)
@@ -502,9 +502,11 @@ object WidgetRenderer {
 
     fun <R> tone(pick: (String) -> R): Tone<R> = scenes.map(pick)
     fun <R> ink(pick: (WidgetArt.Ink) -> R): Tone<R> = scenes.map { pick(WidgetArt.ink(it)) }
-    fun images(wide: Boolean): Tone<Int> {
+    fun images(bucket: Bucket): Tone<Int> {
+      val wide = bucket.wideScene
+      val compact = bucket.height <= 64f
       if (grove == null) return Tone(WidgetArt.scene(scenes.day, wide), WidgetArt.darkImage(scenes.day, wide))
-      return Tone(grove.image(wide, false), grove.image(wide, true))
+      return Tone(grove.image(wide, false, compact), grove.image(wide, true, compact))
     }
 
     companion object {
