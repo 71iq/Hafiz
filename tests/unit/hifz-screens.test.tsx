@@ -961,7 +961,7 @@ describe("new memorization screen: repetitions, saves, guards, second looks and 
   it("follows plan repetition counts (2/20/5 and 1/1/1) and checks real RecitationPage chain across pages 580-581 (SBQ-01, PLAN-08)", async () => {
     const v1 = await openMemorize({ memorizeRepetitions: { listen: 2, looking: 20, cleanInARow: 5 } });
     expect(screen.getByText(s.hifzMemorizeIntention)).toBeTruthy();
-    expect(screen.getAllByText("Page 5 · Lines 1 to 1")).toHaveLength(1);
+    expect(screen.getAllByText("Page 5 · Line 1")).toHaveLength(1);
     press(s.hifzMemorizeNext);
     expect(screen.getByText("Listen while you follow the text. Repeats: 2.")).toBeTruthy();
     press(s.hifzMemorizePlay);
@@ -1282,7 +1282,7 @@ describe("new memorization screen: repetitions, saves, guards, second looks and 
       const v1 = await openMemorize();
       expect(order).toEqual(["pages", "target"]);
       expect(screen.getByText(s.hifzSecondLookTitle)).toBeTruthy();
-      expect(screen.getByText("Page 5 · Lines 1 to 1")).toBeTruthy();
+      expect(screen.getByText("Page 5 · Line 1")).toBeTruthy();
       expect(screen.queryByText(s.hifzMemorizeIntention)).toBeNull();
       expect(mockGrading).toBeNull();
       await gradeLook(3);
@@ -1299,7 +1299,7 @@ describe("new memorization screen: repetitions, saves, guards, second looks and 
       await gradeLook(1);
       expect(nextMemorizeTarget).toHaveBeenCalledTimes(2);
       press(s.hifzMemorizeStart);
-      expect(screen.getByText("Page 5 · Lines 1 to 1")).toBeTruthy();
+      expect(screen.getByText("Page 5 · Line 1")).toBeTruthy();
       v2.unmount();
 
       jest.mocked(addCoveredMemorizedPages).mockRejectedValueOnce(new Error("read fail"));
@@ -1307,7 +1307,7 @@ describe("new memorization screen: repetitions, saves, guards, second looks and 
       const v3 = await openMemorize();
       await gradeLook(3);
       press(s.hifzMemorizeStart);
-      expect(screen.getByText("Page 5 · Lines 2 to 2")).toBeTruthy();
+      expect(screen.getByText("Page 5 · Line 2")).toBeTruthy();
       v3.unmount();
 
       jest.mocked(nextMemorizeTarget).mockReset().mockResolvedValue(target2);
@@ -1340,7 +1340,7 @@ describe("new memorization screen: repetitions, saves, guards, second looks and 
       await gradeLook(4);
       expect(screen.getByText("2 of 2")).toBeTruthy();
       expect(screen.getByText(s.hifzSecondLookSkipHint)).toBeTruthy();
-      expect(screen.getByText("Page 5 · Lines 2 to 2")).toBeTruthy();
+      expect(screen.getByText("Page 5 · Line 2")).toBeTruthy();
       mockGrading = null;
       expect(screen.getByRole("button", { name: s.hifzDrillShow })).toBeTruthy();
       expect(jest.mocked(saveSecondLook).mock.calls.map(([, i]) => i.cardId)).toEqual(["chunk:madani15:5:1-1"]);
@@ -1466,7 +1466,7 @@ describe("new memorization screen: repetitions, saves, guards, second looks and 
       press(s.hifzSecondLookStart);
       await flush();
       expect(screen.getByText(s.hifzSecondLookTitle)).toBeTruthy();
-      expect(screen.getByText("Page 5 · Lines 2 to 2")).toBeTruthy();
+      expect(screen.getByText("Page 5 · Line 2")).toBeTruthy();
       expect(returnToTabs).not.toHaveBeenCalled();
       screen.unmount();
 
