@@ -4,7 +4,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import ProgressScreen from "@/app/(tabs)/progress";
 import { AchievementGrid } from "@/components/achievements/AchievementGrid";
-import { AchievementUnlockToast } from "@/components/achievements/AchievementUnlockToast";
+import { AchievementNotice } from "@/components/achievements/AchievementNotice";
 import { LongTermRows } from "@/components/progress/LongTermRows";
 import { SurahProgressBrowser } from "@/components/progress/SurahProgressList";
 import { getAchievementDashboard, type AchievementDashboardItem } from "@/lib/achievements/queries";
@@ -568,26 +568,49 @@ describe("Surah progress browser, achievement grid, and long-term rows", () => {
     expect(view.toJSON()).toBeNull();
   });
 
-  it("renders AchievementUnlockToast heading in Arabic RTL with flex-shrink, lineHeight, and writingDirection", () => {
+  it("announces a grouped RTL toast and opens the list, acknowledging it once", () => {
     mockSettings = makeSettings({ uiLanguage: "ar", effectiveTheme: "white" });
+    const onDismiss = jest.fn();
+    const onOpen = jest.fn();
     const view = render(
-      <AchievementUnlockToast
-        unlock={{
-          achievementId: "first_review",
-          unlockedAt: "2026-12-11T10:00:00.000Z",
-          seenAt: null,
-          localPayload: {},
-          publicPayload: {},
-        }}
-        moreCount={2}
-        onDismiss={jest.fn()}
-      />,
+      <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+        <AchievementNotice id="first_review" moreCount={2} onDismiss={onDismiss} onOpen={onOpen} />
+      </SafeAreaProvider>,
     );
-    const title = view.getByText(strings.ar.achievementUnlocked);
-    const style = flattenStyle(title.props.style);
-    expect(style.writingDirection).toBe("rtl");
-    expect(style.lineHeight).toBe(20);
-    expect(title.props.className).toContain("flex-shrink");
-    expect(view.getByText("+٢ آخر")).toBeTruthy();
+    const title = view.getByText("أول مراجعة +٢ آخر");
+    expect(flattenStyle(title.props.style).writingDirection).toBe("rtl");
+    fireEvent.press(view.getByText(strings.ar.achievementsViewAll));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a small notice for four seconds but waits for Continue on a milestone", () => {
+    jest.useFakeTimers();
+    try {
+      mockSettings = makeSettings({ uiLanguage: "en", effectiveTheme: "dark" });
+      const onDismiss = jest.fn();
+      const toast = render(
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <AchievementNotice id="first_review" moreCount={0} onDismiss={onDismiss} onOpen={jest.fn()} />
+        </SafeAreaProvider>,
+      );
+      act(() => jest.advanceTimersByTime(3999));
+      expect(onDismiss).not.toHaveBeenCalled();
+      act(() => jest.advanceTimersByTime(201));
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      toast.unmount();
+      const screen = render(
+        <SafeAreaProvider initialMetrics={safeAreaMetrics}>
+          <AchievementNotice id="fifteen_juz_completed" moreCount={0} onDismiss={onDismiss} onOpen={jest.fn()} />
+        </SafeAreaProvider>,
+      );
+      act(() => jest.advanceTimersByTime(10000));
+      expect(screen.getByText("Half the Quran")).toBeTruthy();
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      fireEvent.press(screen.getByText("Continue"));
+      expect(onDismiss).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

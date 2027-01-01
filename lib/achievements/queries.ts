@@ -294,7 +294,7 @@ export async function isAchievementUnlocked(db: DatabaseExecutor, achievementId:
 }
 
 /**
- * Unseen unlocks of active achievements, newest first (at most ten), for Home's notice queue. With
+ * Unseen unlocks of active achievements, newest first, for Home's notice queue. With
  * the streak hidden (D-17), streak badges leave the queue.
  */
 export async function getUnseenUnlocks(db: DatabaseExecutor): Promise<AchievementUnlock[]> {
@@ -306,17 +306,15 @@ export async function getUnseenUnlocks(db: DatabaseExecutor): Promise<Achievemen
   return rows
     .filter((candidate) => activeIds.has(candidate.achievement_id))
     .filter((candidate) => settings.showStreak || !STREAK_ACHIEVEMENT.test(candidate.achievement_id))
-    .slice(0, 10)
     .map(rowToUnlock);
 }
 
-export async function markAchievementSeen(
-  db: DatabaseExecutor,
-  achievementId: string
-): Promise<void> {
+/** A single local write acknowledges exactly the badges represented by this notice. */
+export async function markAchievementsSeen(db: DatabaseExecutor, ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
   await db.runAsync(
-    "UPDATE achievement_unlocks SET seen_at = COALESCE(seen_at, ?) WHERE achievement_id = ?",
-    [new Date().toISOString(), achievementId]
+    `UPDATE achievement_unlocks SET seen_at = ? WHERE seen_at IS NULL AND achievement_id IN (${ids.map(() => "?").join(",")})`,
+    [new Date().toISOString(), ...ids]
   );
 }
 
@@ -397,7 +395,7 @@ async function backfillReviewAchievements(db: AchievementScope, notify: UnlockSi
   }
 }
 
-const STREAK_ACHIEVEMENT_TARGETS = [3, 7, 30, 100] as const;
+const STREAK_ACHIEVEMENT_TARGETS = ACHIEVEMENTS.filter((badge) => badge.category === "streaks").map((badge) => badge.target);
 
 const STREAK_ACHIEVEMENT = /^streak_\d+$/;
 
@@ -609,11 +607,8 @@ async function backfillCompletionAchievements(db: AchievementScope, notify: Unlo
     }
   }
 
-  for (const [id, target] of [
-    ["five_juz_completed", 5],
-    ["ten_juz_completed", 10],
-    ["quran_complete", 30],
-  ] as const) {
+  for (const { id, target, category } of ACHIEVEMENTS) {
+    if (category !== "completion" || target <= 1) continue;
     await upsertProgress(db, id, completedJuz.length, target);
     if (completedJuz.length >= target) {
       await unlockAchievement(db, id, new Date().toISOString(), { completedJuz: completedJuz.length }, { completedJuz: target }, notify);

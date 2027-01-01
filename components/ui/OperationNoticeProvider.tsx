@@ -106,6 +106,12 @@ export function OperationNoticeProvider({ ready, children }: { ready: boolean; c
   );
 }
 
+/** Defer a transient message while a higher priority operation or modal has the screen. */
+export function useNoticeBlocked(): boolean {
+  const value = useContext(NoticeContext);
+  return !!value && (!value.ready || !!value.notice || !!value.activeOverlay);
+}
+
 export function useOperationNotice(): (message: string) => void {
   const value = useContext(NoticeContext);
   if (!value) throw new Error("useOperationNotice requires OperationNoticeProvider");

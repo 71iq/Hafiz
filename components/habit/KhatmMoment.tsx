@@ -1,4 +1,5 @@
-import { Platform, Share, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, Easing, Platform, Share, useWindowDimensions, View } from "react-native";
 import * as Clipboard from "@/lib/clipboard";
 import { Sparkles } from "lucide-react-native";
 import { Button } from "@/components/ui/Button";
@@ -10,7 +11,58 @@ import { SHARE_LINK } from "@/components/habit/ShareCardSheet";
 import { renderCopy } from "@/lib/engagement/copy";
 import { useSettings } from "@/lib/settings/context";
 import { accentIconColor } from "@/lib/ui/theme-icons";
+import { useReducedMotionPreference } from "@/lib/ui/reduced-motion";
 import { SIDEBAR_BREAKPOINT } from "@/lib/ui/viewport";
+
+/** The rays open once behind the khatm, independently of the optional Zayt animation. */
+function KhatmLight() {
+  const { isDark } = useSettings();
+  const gold = isDark ? "#FDDC91" : "#B37B1C";
+  const reduced = useReducedMotionPreference();
+  const scale = useRef(new Animated.Value(0.6)).current;
+  useEffect(() => {
+    if (reduced) {
+      return;
+    }
+    const reveal = Animated.timing(scale, {
+      toValue: 1,
+      duration: 1100,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    reveal.start();
+    return () => reveal.stop();
+  }, [reduced, scale]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 210,
+        height: 210,
+        transform: [{ scale: reduced ? 1 : scale }],
+      }}
+    >
+      <View
+        style={{
+          width: 170,
+          height: 170,
+          borderRadius: 85,
+          borderWidth: 1,
+          borderColor: gold + "55",
+          backgroundColor: gold + "10",
+        }}
+      />
+      {Array.from({ length: 24 }, (_, index) => (
+        <View key={index} style={{ position: "absolute", height: 206, transform: [{ rotate: `${index * 15}deg` }] }}>
+          <View style={{ width: 2, height: index % 2 ? 5 : 12, backgroundColor: gold, borderRadius: 1 }} />
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
 
 /** The header and footer heights the phone body leaves room for, so the moment fills the screen. */
 const PHONE_CHROME = 240;
@@ -95,18 +147,21 @@ export function KhatmMoment({
       <OverlayHeader onClose={onClose} dir={dir} />
       <OverlayBody contentContainerClassName="px-5 py-8" contentContainerStyle={phoneBody}>
         <View style={{ alignItems: "center", gap: 20 }} testID="khatm-moment">
-          {showZayt ? (
-            <ZaytAnimation
-              tier="S"
-              animation="A07"
-              lifetimeTier={lifetimeTier}
-              height={150}
-              presentationId={presentationId}
-              reward={{ kind: "glint", enabled: zaytSounds }}
-            />
-          ) : (
-            <Sparkles size={40} color={accent} />
-          )}
+          <View style={{ height: 212, width: "100%", justifyContent: "center", alignItems: "center" }}>
+            {open && <KhatmLight />}
+            {showZayt ? (
+              <ZaytAnimation
+                tier="S"
+                animation="A07"
+                lifetimeTier={lifetimeTier}
+                height={150}
+                presentationId={presentationId}
+                reward={{ kind: "glint", enabled: zaytSounds }}
+              />
+            ) : (
+              <Sparkles size={40} color={accent} />
+            )}
+          </View>
           <Text
             dir={dir}
             accessibilityRole="header"
