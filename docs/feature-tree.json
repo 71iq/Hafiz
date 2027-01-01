@@ -697,7 +697,7 @@
           "children": [
             {
               "id": "home.search.text",
-              "title": "Text mode search",
+              "title": "Text mode search with excerpts centered on the matched Quran spelling",
               "kind": "widget",
               "cases": ["SEARCH-02"],
               "uses": [],
@@ -706,7 +706,7 @@
             },
             {
               "id": "home.search.root",
-              "title": "Root mode search",
+              "title": "Root mode search with one row per verse in each form and highlights for all matching positions",
               "kind": "widget",
               "cases": ["SEARCH-03"],
               "uses": [],
