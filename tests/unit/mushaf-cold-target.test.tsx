@@ -2,6 +2,7 @@ import React, { type ComponentProps } from "react";
 import { Dimensions } from "react-native";
 import { act, render } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { emitSyncCompleted } from "@/lib/sync/events";
 import { writeUserSetting } from "@/lib/database/user-settings";
 import MushafScreen from "@/app/(tabs)/mushaf";
 import type { PageMushaf } from "@/components/mushaf/PageMushaf";
@@ -11,6 +12,10 @@ type PageProps = ComponentProps<typeof PageMushaf>;
 const mockPageHistory: (number | undefined)[] = [];
 let mockPageProps: PageProps | undefined;
 let mockPagesLoaded = false;
+let mockFocused = true;
+let mockReciting = false;
+let mockSavedPage = 300;
+let mockOwner = "first";
 let mockSetPagesLoaded: ((loaded: boolean) => void) | null = null;
 const mockSettings: Partial<ReturnType<typeof useSettings>> = {};
 const mockGoToPage = jest.fn<void, [number]>();
@@ -27,7 +32,7 @@ const mockDatabase = {
   getFirstAsync: jest.fn(async (sql: string, params?: unknown[]) => {
     if (sql === targetPageSQL && params?.[0] === 18 && params?.[1] === 84) return { v2_page: 303 };
     if (sql !== "SELECT value FROM user_settings WHERE key = 'last_mushaf_position'") return mockForbidden(sql);
-    return { value: JSON.stringify({ mode: "page", page: 300 }) };
+    return { value: JSON.stringify({ mode: "page", page: mockSavedPage }) };
   }),
   runAsync: mockForbidden,
 };
@@ -42,7 +47,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("@react-navigation/native", () => ({
   ...jest.requireActual("@react-navigation/native"),
-  useIsFocused: () => true,
+  useIsFocused: () => mockFocused,
 }));
 jest.mock("react-native-reanimated", () => {
   const R = jest.requireActual<typeof import("react")>("react");
@@ -84,11 +89,26 @@ jest.mock("@/lib/deep-link", () => ({
   peekPendingDeepLink: () => mockPendingTarget,
   subscribePendingDeepLink: () => () => undefined,
 }));
-jest.mock("@/lib/auth/store", () => ({ useAuthStore: (select: (s: { user: null }) => unknown) => select({ user: null }) }));
+jest.mock("@/lib/auth/store", () => {
+  const getState = () => ({ user: { id: mockOwner } });
+  return {
+    useAuthStore: Object.assign((select: (s: ReturnType<typeof getState>) => unknown) => select(getState()), {
+      getState,
+    }),
+  };
+});
 jest.mock("@/lib/quran-foundation/config", () => ({ isQfContentEnabled: () => false, isRecitationEnabled: () => false }));
 jest.mock("@/lib/audio/ayah-audio", () => ({
   useAyahAudio: () => ({
-    rangeState: { active: false, playing: false, paused: false, loading: false, currentAyah: null, currentIndex: 0, totalAyahs: 0 },
+    rangeState: {
+      active: mockReciting,
+      playing: mockReciting,
+      paused: false,
+      loading: false,
+      currentAyah: mockReciting ? { surah: 18, ayah: 84 } : null,
+      currentIndex: 0,
+      totalAyahs: 0,
+    },
     stop: jest.fn(),
     togglePause: jest.fn(),
     getAyahState: () => ({ active: false, playing: false, loading: false }),
@@ -171,6 +191,10 @@ describe.each([
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
+    mockFocused = true;
+    mockReciting = false;
+    mockOwner = "first";
+    mockSavedPage = 300;
     mockPageProps = undefined;
     mockPagesLoaded = false;
     mockSetPagesLoaded = null;
@@ -229,6 +253,36 @@ describe.each([
       await act(async () => {
         jest.advanceTimersByTime(700);
       });
+      expect(writeUserSetting).not.toHaveBeenCalled();
+    });
+
+    it("ignores audio and page events while preloaded, then reads the restored account", async () => {
+      mockFocused = false;
+      mockReciting = true;
+      const view = render(<MushafScreen />, { wrapper: Wrapper });
+      await act(async () => {});
+      expect(mockPageProps?.highlightedAyahKey).toBeNull();
+      mockReciting = false;
+      mockFocused = true;
+      view.rerender(<MushafScreen />);
+      expect(mockPageProps?.currentPage).toBe(300);
+      await act(async () => {
+        mockPageProps?.onPageChange?.(301);
+      });
+      mockFocused = false;
+      mockOwner = "second";
+      view.rerender(<MushafScreen />);
+      await act(async () => {});
+      mockSavedPage = 121;
+      await act(async () => {
+        emitSyncCompleted({ localDataReplaced: true, pushed: 0, pulled: 1 });
+      });
+      mockFocused = true;
+      view.rerender(<MushafScreen />);
+      await act(async () => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(mockPageProps?.currentPage).toBe(121);
       expect(writeUserSetting).not.toHaveBeenCalled();
     });
 

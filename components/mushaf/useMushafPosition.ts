@@ -3,6 +3,7 @@ import { AppState, Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
 import type { AppDatabase } from "@/lib/database/types";
 import { writeUserSetting } from "@/lib/database/user-settings";
+import { subscribeSyncCompleted } from "@/lib/sync/events";
 import { useAuthStore } from "@/lib/auth/store";
 import { consumePendingDeepLink, peekPendingDeepLink, subscribePendingDeepLink } from "@/lib/deep-link";
 import { positionForMode, type MushafIndex } from "@/lib/mushaf/position";
@@ -28,6 +29,7 @@ export type MushafTarget = { surah: number; ayah: number; wordPos?: number };
 
 export function useMushafPosition(params: {
   db: AppDatabase;
+  isFocused: boolean;
   viewMode: "page" | "verse";
   setViewMode: (mode: "page" | "verse") => void;
   isPageMode: boolean;
@@ -52,6 +54,7 @@ export function useMushafPosition(params: {
 }) {
   const {
     db,
+    isFocused,
     viewMode,
     setViewMode,
     isPageMode,
@@ -272,6 +275,15 @@ export function useMushafPosition(params: {
   const lastSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialPageRef = useRef<number | null>(1);
   const pendingSaveRef = useRef<ReaderPosition | null>(null);
+  // Session replacement unmounts the previous reader. Its cleanup must not
+  // flush a pending page into newly restored data.
+  useEffect(
+    () =>
+      subscribeSyncCompleted((summary) => {
+        if (summary.accountRestored || summary.localDataReplaced) pendingSaveRef.current = null;
+      }),
+    [],
+  );
   const flushPendingPosition = useCallback(() => {
     if (lastSaveTimerRef.current) {
       clearTimeout(lastSaveTimerRef.current);
@@ -280,10 +292,11 @@ export function useMushafPosition(params: {
     const pending = pendingSaveRef.current;
     pendingSaveRef.current = null;
     if (!pending || !mayPersistPosition(positionSessionRef.current)) return;
+    if ((useAuthStore.getState().user?.id ?? null) !== ownerRef.current) return;
     writeUserSetting(db, "last_mushaf_position", serializePosition(pending)).catch(() => {});
   }, [db]);
   useEffect(() => {
-    if (loading) return;
+    if (loading || !isFocused) return;
     // Restoring a page is a read. Avoid updating its sync timestamp until the
     // reader moves away, then allow ordinary saves including a return to it.
     if (isPageMode && currentPage === initialPageRef.current) return;

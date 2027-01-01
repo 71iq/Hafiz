@@ -164,19 +164,24 @@ type MushafItem =
 
 export default function MushafScreen() {
   const owner = useAuthStore((state) => state.user?.id ?? null);
+  return <ReaderSession key={owner} />;
+}
+
+function ReaderSession() {
   const isFocused = useIsFocused();
   const visited = useRef(isFocused);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (isFocused) visited.current = true;
-    if (visited.current) return;
     // A pull can replace the saved page while the tab is still warming on Home.
     return subscribeSyncCompleted((summary) => {
-      if (syncChangedLocalData(summary)) setRevision((value) => value + 1);
+      if (summary.accountRestored || summary.localDataReplaced || (!visited.current && syncChangedLocalData(summary))) {
+        setRevision((value) => value + 1);
+      }
     });
   }, [isFocused]);
   return (
-    <WordInteractionProvider key={JSON.stringify([owner, revision])}>
+    <WordInteractionProvider key={revision}>
       <SelectionProvider>
         <MushafInteractionBridge />
       </SelectionProvider>
@@ -535,6 +540,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
     restoreReturn,
   } = useMushafPosition({
     db,
+    isFocused,
     viewMode,
     setViewMode,
     isPageMode,
@@ -570,7 +576,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   // A running recitation highlights the ayah being recited, ahead of an arrival highlight.
   const { rangeState: recitation, session: audioSession } = useAyahAudio();
   const recitingKey =
-    recitation.active && recitation.currentAyah
+    isFocused && recitation.active && recitation.currentAyah
       ? `${recitation.currentAyah.surah}:${recitation.currentAyah.ayah}`
       : null;
   const displayedHighlightKey = recitingKey ?? highlightedKey;
@@ -881,7 +887,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
   } = useFollowRecitation({
     followEnabled: audioFollow,
     rangeActive: recitation.active,
-    recitingAyah: recitation.active ? recitation.currentAyah : null,
+    recitingAyah: isFocused && recitation.active ? recitation.currentAyah : null,
     follow: followRecitedAyah,
   });
   suspendFollowRef.current = suspendFollow;
@@ -1215,7 +1221,7 @@ function MushafInner({ hasSelection, hasDetailWord }: { hasSelection: boolean; h
 
         <WordDetailSheet />
         <SelectionActionBar />
-        <WebSelectionMenu />
+        {isFocused && <WebSelectionMenu />}
 
         {/* Bottom page rail / Hifz controls — fades with chrome */}
         {(showBottomSlider || showHifzControls) && (

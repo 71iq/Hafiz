@@ -63,7 +63,7 @@ jest.mock("@/lib/word/context", () => ({ WordInteractionProvider: ({ children }:
 jest.mock("@/lib/selection/context", () => ({ SelectionProvider: ({ children }: React.PropsWithChildren) => children, useSelection: () => mockSelection }));
 jest.mock("@/lib/ui/chrome", () => ({ useChrome: () => mockChrome, useChromeActions: () => mockChrome }));
 jest.mock("@/lib/deep-link", () => ({ consumePendingDeepLink: () => null, peekPendingDeepLink: () => null, subscribePendingDeepLink: () => () => undefined }));
-jest.mock("@/lib/auth/store", () => ({ useAuthStore: (select: (state: { user: null }) => unknown) => select({ user: null }) }));
+jest.mock("@/lib/auth/store", () => ({ useAuthStore: Object.assign((select: (state: { user: null }) => unknown) => select({ user: null }), { getState: () => ({ user: null }) }) }));
 jest.mock("@/lib/quran-foundation/config", () => ({ isQfContentEnabled: () => false, isRecitationEnabled: () => false }));
 jest.mock("@/lib/audio/ayah-audio", () => ({
   useAyahAudio: () => ({
