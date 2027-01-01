@@ -130,7 +130,7 @@ export function useMushafPosition(params: {
   ownerRef.current = ownerId;
   // The saved position, read once so a jump can offer it back and hydration can apply it.
   const savedPositionRef = useRef<ReaderPosition | null>(null);
-  const lastStored = useRef<string | null | undefined>(undefined);
+  const lastStored = useRef<{ value: string | null }>({ value: null });
   const readFailedRef = useRef(false);
   const [savedPositionLoaded, setSavedPositionLoaded] = useState(false);
   useEffect(() => {
@@ -138,7 +138,7 @@ export function useMushafPosition(params: {
     db.getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = 'last_mushaf_position'")
       .then((row) => {
         if (!active) return;
-        lastStored.current = row?.value ?? null;
+        lastStored.current = { value: row?.value ?? null };
         savedPositionRef.current = parseSavedPosition(row?.value);
       })
       .catch((e) => {
@@ -277,20 +277,30 @@ export function useMushafPosition(params: {
   // 600 ms of the last scroll keeps it. An arrival the reader never engaged with is not saved.
   const lastSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialPageRef = useRef<number | null>(1);
-  const pendingSaveRef = useRef<{ position: ReaderPosition; expected: string | null | undefined } | null>(null);
+  const pendingSaveRef = useRef<{ position: ReaderPosition; expected: { value: string | null } } | null>(null);
   // Session replacement unmounts the previous reader. Its cleanup must not
   // flush a pending page into newly restored data.
   useEffect(
     () =>
       subscribeSyncCompleted((summary) => {
         // A move after a pull supersedes it. A move already pending keeps its own baseline.
-        if (syncChangedLocalData(summary)) lastStored.current = undefined;
+        if (syncChangedLocalData(summary)) {
+          const baseline = { value: lastStored.current.value };
+          lastStored.current = baseline;
+          // The connection serializes this read before any subsequent position write.
+          void db
+            .getFirstAsync<{ value: string }>("SELECT value FROM user_settings WHERE key = 'last_mushaf_position'")
+            .then((row) => {
+              baseline.value = row?.value ?? null;
+            })
+            .catch(() => {});
+        }
         if (summary.accountRestored || summary.localDataReplaced) {
           pendingSaveRef.current = null;
           dismissReturn();
         }
       }),
-    [dismissReturn],
+    [db, dismissReturn],
   );
   const flushPendingPosition = useCallback(() => {
     if (lastSaveTimerRef.current) {
@@ -314,13 +324,13 @@ export function useMushafPosition(params: {
         );
         if (!isCurrent()) return;
         const stored = row?.value ?? null;
-        if (expected !== undefined && stored !== expected && stored !== lastStored.current) {
-          lastStored.current = stored;
+        if (stored !== expected.value) {
+          if (lastStored.current === expected) lastStored.current = { value: stored };
           return;
         }
         if (stored === next) return;
         await putUserSetting(tx, "last_mushaf_position", next);
-        lastStored.current = next;
+        expected.value = next;
       })
       .catch(() => {});
   }, [db]);
