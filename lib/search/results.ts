@@ -14,6 +14,7 @@ export type RootOccurrence = {
   surah: number;
   ayah: number;
   word_pos: number;
+  text_qcf2?: string;
   word_text: string;
   root: string;
   lemma: string;
@@ -42,6 +43,20 @@ export function groupRootResults(rows: readonly RootOccurrence[]): LemmaGroup[] 
   }
   groups.sort((a, b) => b.occurrences.length - a.occurrences.length);
   return groups;
+}
+
+/** SQL orders each form by verse and word position. Page the verses, count the words. */
+export function rootVerses(occurrences: readonly RootOccurrence[]) {
+  const verses: { first: RootOccurrence; positions: number[] }[] = [];
+  for (const row of occurrences) {
+    const last = verses.at(-1);
+    if (last && last.first.surah === row.surah && last.first.ayah === row.ayah) {
+      last.positions.push(row.word_pos);
+    } else {
+      verses.push({ first: row, positions: [row.word_pos] });
+    }
+  }
+  return verses;
 }
 
 export function groupTextResults(textResults: readonly TextResult[]) {

@@ -5,6 +5,7 @@ import {
   plainMatchRanges,
   snippetSegments,
   wordMatchRange,
+  rootMatchRanges,
 } from "@/lib/search/highlight";
 import { planSearchQuery } from "@/lib/search/query-plan";
 import { groupRootResults, groupTextResults, type RootOccurrence, type TextResult } from "@/lib/search/results";
@@ -25,6 +26,13 @@ describe("Search result grouping", () => {
     lemma,
     word_text: word,
     word_pos: ayah,
+  });
+
+  it("marks whole inflected words at each root position, including repeated stems", () => {
+    const text = "إِذْ يَمْكُرُ بِكَ وَيَمْكُرُونَ وَيَمْكُرُ";
+    const row = { ...root("مكر"), text_uthmani: text, word_text: "يَمْكُرُ" };
+    const ranges = rootMatchRanges(row, [2, 4, 5]);
+    expect(ranges.map(([start, end]) => text.slice(start, end))).toEqual(["يَمْكُرُ", "وَيَمْكُرُونَ", "وَيَمْكُرُ"]);
   });
 
   it("groups consecutive text results while preserving order, references, metadata, and immutability", () => {

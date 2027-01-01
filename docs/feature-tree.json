@@ -706,7 +706,7 @@
             },
             {
               "id": "home.search.root",
-              "title": "Root mode search",
+              "title": "Root mode search with one row per verse in each form and highlights for all matching positions",
               "kind": "widget",
               "cases": ["SEARCH-03"],
               "uses": [],

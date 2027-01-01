@@ -33,6 +33,7 @@ import { OverlayBody, OverlayHeader, ResponsiveSheet } from "@/components/ui/Res
 
 import {
   groupRootResults,
+  rootVerses,
   groupTextResults,
   type TextResult,
   type RootOccurrence,
@@ -45,7 +46,7 @@ import {
   snippetSegments,
   highlightSegments,
   stripSearchDiacritics,
-  wordMatchRange,
+  rootMatchRanges,
   type HighlightSegment,
 } from "@/lib/search/highlight";
 import {
@@ -391,7 +392,7 @@ function SearchCommandContent({
           const rows = candidateList.length
             ? await db.getAllAsync<RootOccurrence>(
                 `SELECT wr.surah, wr.ayah, wr.word_pos, wr.word_text, wr.root, wr.lemma,
-                        q.text_uthmani, s.name_arabic, s.name_english
+                        q.text_uthmani, q.text_qcf2, s.name_arabic, s.name_english
                  FROM word_roots wr
                  JOIN quran_text q ON wr.surah = q.surah AND wr.ayah = q.ayah
                  JOIN surahs s ON wr.surah = s.number
@@ -916,7 +917,8 @@ function SearchCommandContent({
           renderItem={({ item: group }) => {
             const shownCount = expandedLemmas.get(group.lemma);
             const isExpanded = shownCount !== undefined;
-            const hiddenCount = isExpanded ? Math.max(0, group.occurrences.length - shownCount) : 0;
+            const verses = isExpanded ? rootVerses(group.occurrences) : [];
+            const hiddenCount = isExpanded ? Math.max(0, verses.length - shownCount) : 0;
             return (
               <View className="mb-1">
                 <Pressable
@@ -947,10 +949,10 @@ function SearchCommandContent({
                 </Pressable>
 
                 {isExpanded &&
-                  group.occurrences.slice(0, shownCount).map((occ) => {
+                  verses.slice(0, shownCount).map(({ first: occ, positions }) => {
                     const segments = highlightSegments(
                       occ.text_uthmani,
-                      wordMatchRange(occ.text_uthmani, occ.word_text),
+                      rootMatchRanges(occ, positions),
                     );
                     const reference = formatAyahRef(isRTL, occ.surah, occ.ayah);
                     return (
@@ -977,7 +979,6 @@ function SearchCommandContent({
                             writingDirection: "rtl",
                             textAlign: "right",
                           }}
-                          numberOfLines={2}
                         >
                           {renderSegments(segments)}
                         </Text>
