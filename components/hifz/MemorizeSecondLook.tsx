@@ -1,3 +1,4 @@
+import { portionLabel } from "@/lib/hifz/portion-label";
 import { useCallback, useState } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -73,14 +74,7 @@ export function MemorizeSecondLook({
   const { effectiveTheme } = useSettings();
   const muted = mutedIconColor(effectiveTheme);
   const ayahLabel = useCallback((token: PageToken) => formatAyahRef(isRTL, token.surah, token.ayah), [isRTL]);
-  // An Arabic comma in Arabic: beside Arabic-Indic digits a middle dot reads as a zero.
-  const portion = `${interpolate(s.hifzPageN, { n: formatNumber(look.page, language) })}${language === "ar" ? "، " : " · "}${interpolate(
-    s.hifzMemorizeLines,
-    {
-      from: formatNumber(look.fromLine, language),
-      to: formatNumber(look.toLine, language),
-    },
-  )}`;
+  const portion = portionLabel(look, language, s);
 
   return (
     <SafeAreaView className="flex-1 bg-surface dark:bg-surface-dark">

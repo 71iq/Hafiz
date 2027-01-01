@@ -1,3 +1,4 @@
+import { portionLabel } from "@/lib/hifz/portion-label";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -711,11 +712,7 @@ function MemorizeScreen({ onRestart }: { onRestart: () => void }) {
   // Teal text under 14 px uses the darker token in light mode.
   const accent = isDark ? "#2dd4bf" : "#0f766e";
   const muted = mutedIconColor(effectiveTheme);
-  // An Arabic comma in Arabic: beside Arabic-Indic digits a middle dot reads as a zero.
-  const portion = `${interpolate(s.hifzPageN, { n: formatNumber(target.page, uiLanguage) })}${uiLanguage === "ar" ? "، " : " · "}${interpolate(s.hifzMemorizeLines, {
-    from: formatNumber(target.fromLine, uiLanguage),
-    to: formatNumber(target.toLine, uiLanguage),
-  })}`;
+  const portion = portionLabel(target, uiLanguage, s);
   // The intention and the end are moments, not instructions, so they sit centred.
   const centered = step === "intention" || step === "done";
   // SBQ-03: the second look the done step promises, with its time later today, or ready now, as after
