@@ -4,6 +4,8 @@
   <string name="hafiz_widget_medium_label">وِرد حافظ</string>
   <string name="hafiz_widget_small_description">زيت وسلسلتك ووِرد اليوم في لمحة.</string>
   <string name="hafiz_widget_medium_description">زيت وسلسلتك ووِرد اليوم وأسبوعك.</string>
+  <string name="hafiz_widget_unlock">افتح قفل الجهاز لفتح حافظ</string>
+  <string name="hafiz_widget_unlock_kahf">افتح قفل الجهاز لفتح سورة الكهف</string>
   <string name="hafiz_widget_open_app">يومك في تطبيق حافظ</string>
   <string name="hafiz_widget_open_app_description">حافظ. يومك في تطبيق حافظ.</string>
   <string name="hafiz_widget_preview_count">١٣</string>

@@ -186,12 +186,23 @@ object WidgetRenderer {
         // no week history, monthly progress or action to reschedule a reminder.
         val keyguard = (options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) and
           AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD) != 0
+        // The standard TalkBack description includes history and private reminder
+        // details. Use only the tile summary for hosts that report a locked surface.
+        val entry = if (keyguard) {
+          val strings = localizedContext(context, timeline.language)
+          val item = selection.entry
+          fun label(action: Int) = listOfNotNull(item.count, item.line, strings.getString(action)).joinToString(". ")
+          item.copy(
+            contentDescription = label(R.string.hafiz_widget_unlock),
+            lineDescription = item.lineTap?.let { label(R.string.hafiz_widget_unlock_kahf) },
+          )
+        } else selection.entry
         val buckets = if (keyguard) Bucket.entries.filterNot { it.weekView || it.laterView || it.monthView } else Bucket.entries
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          return RemoteViews(buckets.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection.entry, motion, later = later) })
+          return RemoteViews(buckets.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, entry, motion, later = later) })
         }
         val size = reportedSize(context, options)
-        return entryViews(context, bucketFor(size, buckets), timeline, selection.entry, motion, size, later)
+        return entryViews(context, bucketFor(size, buckets), timeline, entry, motion, size, later)
       } catch (error: Exception) {
         WidgetLog.failure("entry", error)
       }

@@ -953,6 +953,9 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
     expect(bucketLine("COMPACT")).toContain("lineWithCount = false");
     expect(bucketLine("TINY")).toContain("lineWithCount = false");
     expect(bucketLine("TILE_SMALL")).toContain("lineBesideZayt = false");
+    expect(rendererKt).toContain("AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD");
+    expect(rendererKt).toContain("Bucket.entries.filterNot { it.weekView || it.laterView || it.monthView }");
+    expect(rendererKt).toContain("listOfNotNull(item.count, item.line, strings.getString(action))");
     expect(rendererKt).toContain("val lineTap = entry.lineTap?.takeIf { line != null }");
     expect(rendererKt).toContain(
       "views.setContentDescription(android.R.id.background, if (lineTap != null) entry.lineDescription else entry.contentDescription)",

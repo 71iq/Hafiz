@@ -6,6 +6,8 @@
   <string name="hafiz_widget_medium_label">Hafiz wird</string>
   <string name="hafiz_widget_small_description">Zayt, your streak and today\'s wird at a glance.</string>
   <string name="hafiz_widget_medium_description">Zayt, your streak, today\'s wird and your week.</string>
+  <string name="hafiz_widget_unlock">Unlock to open Hafiz</string>
+  <string name="hafiz_widget_unlock_kahf">Unlock to open Surah al-Kahf</string>
   <string name="hafiz_widget_open_app">Open Hafiz to see today</string>
   <string name="hafiz_widget_open_app_description">Hafiz. Open Hafiz to see today.</string>
   <string name="hafiz_widget_preview_count">13</string>
