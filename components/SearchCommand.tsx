@@ -359,7 +359,7 @@ function SearchCommandContent({
       try {
         if (searchMode === "text") {
           const rows = await db.getAllAsync<TextResult>(
-            `SELECT q.surah, q.ayah, q.text_uthmani, q.v2_page, t.text_en, s.name_arabic, s.name_english
+            `SELECT q.surah, q.ayah, q.text_uthmani, q.text_search, q.v2_page, t.text_en, s.name_arabic, s.name_english
              FROM quran_text q
              LEFT JOIN translations t ON q.surah = t.surah AND q.ayah = t.ayah
              JOIN surahs s ON q.surah = s.number
@@ -808,7 +808,7 @@ function SearchCommandContent({
                 </View>
 
                 {group.results.map((r) => {
-                  const arabic = snippetSegments(r.text_uthmani, arabicMatchRanges(r.text_uthmani, resultQuery));
+                  const arabic = snippetSegments(r.text_uthmani, arabicMatchRanges(r.text_uthmani, resultQuery, r));
                   // A translation is wordier than the Arabic it renders, so its window is longer.
                   const english = r.text_en
                     ? snippetSegments(r.text_en, plainMatchRanges(r.text_en, resultQuery), 25)
