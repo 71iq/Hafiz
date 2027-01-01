@@ -15,4 +15,4 @@
     android:previewLayout="@layout/hafiz_widget_preview_small"
     android:previewImage="@drawable/hafiz_widget_preview_small"
     android:description="@string/hafiz_widget_small_description"
-    android:widgetCategory="home_screen"/>
+    android:widgetCategory="home_screen|keyguard"/>

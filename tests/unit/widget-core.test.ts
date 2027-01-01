@@ -1029,7 +1029,7 @@ describe("Android widget resources match lib/widget (spec 5.1, 9.5)", () => {
         "android:previewLayout": `@layout/hafiz_widget_preview_${kind}`,
         "android:previewImage": `@drawable/hafiz_widget_preview_${kind}`,
         "android:description": `@string/hafiz_widget_${kind}_description`,
-        "android:widgetCategory": "home_screen",
+        "android:widgetCategory": kind === "small" ? "home_screen|keyguard" : "home_screen",
       });
     }
 

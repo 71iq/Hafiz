@@ -18,6 +18,8 @@ Hafiz uses the actual bedtime and make-up cutoff, with a welcome wave after a br
 
 ## Picker, placement and resizing
 
+The streak tile also declares the Android keyguard category for lock-screen hosts that filter by category. Placing it can make the streak and daily prompt visible without unlocking. Opening Hafiz still requires the device's normal unlock. Manufacturers control which widgets their picker offers. [Android's lock-screen widget guidance](https://android-developers.googleblog.com/2025/03/widgets-on-lock-screen-faq.html) describes host support.
+
 Android offers **Hafiz streak**, a 2×2 tile, and **Hafiz wird** at 4×2. Both use the same data. The streak tile resizes down to a single row. The wird widget keeps enough height for the week. Each layout has an ideal size. From Android 12 the launcher picks the closest ideal size that fits the widget. Earlier versions apply the same rule to the size in the widget options, so one size gets one layout everywhere. Every minimum leaves room for a three-digit count beside the flame.
 
 | Ideal size, dp      | Layout                                                                                                                                                |

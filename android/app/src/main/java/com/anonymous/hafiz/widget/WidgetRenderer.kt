@@ -2,6 +2,7 @@ package com.anonymous.hafiz.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -181,11 +182,16 @@ object WidgetRenderer {
   ): RemoteViews {
     if (timeline != null && selection is WidgetSelection.Entry) {
       try {
+        // A lock-screen host may offer a large slot. Keep it to the streak tile:
+        // no week history, monthly progress or action to reschedule a reminder.
+        val keyguard = (options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) and
+          AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD) != 0
+        val buckets = if (keyguard) Bucket.entries.filterNot { it.weekView || it.laterView || it.monthView } else Bucket.entries
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          return RemoteViews(Bucket.entries.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection.entry, motion, later = later) })
+          return RemoteViews(buckets.associate { SizeF(it.width, it.height) to entryViews(context, it, timeline, selection.entry, motion, later = later) })
         }
         val size = reportedSize(context, options)
-        return entryViews(context, bucketFor(size), timeline, selection.entry, motion, size, later)
+        return entryViews(context, bucketFor(size, buckets), timeline, selection.entry, motion, size, later)
       } catch (error: Exception) {
         WidgetLog.failure("entry", error)
       }
@@ -197,10 +203,10 @@ object WidgetRenderer {
    * Before Android 12, from the size the launcher reports: the bucket whose ideal size fits and lies
    * closest, as RemoteViews chooses among sized layouts from Android 12; with none fitting, tiny.
    */
-  private fun bucketFor(size: SizeF): Bucket {
+  private fun bucketFor(size: SizeF, buckets: List<Bucket>): Bucket {
     val width = size.width
     val height = size.height
-    return Bucket.entries
+    return buckets
       .filter { it.width <= width && it.height <= height }
       .minByOrNull { (width - it.width) * (width - it.width) + (height - it.height) * (height - it.height) }
       ?: Bucket.TINY

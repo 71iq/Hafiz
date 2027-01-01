@@ -1,5 +1,6 @@
 package com.anonymous.hafiz.widget
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -60,6 +61,8 @@ class HafizLaterReceiver : BroadcastReceiver() {
   private fun handle(context: Context, intent: Intent) {
     val now = System.currentTimeMillis()
     val fromWidget = intent.action == ACTION_WIDGET
+    // Also guard a previously rendered chip or a host that omits its category.
+    if (fromWidget && context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false) return
     val identifier = if (fromWidget) null else intent.getStringExtra(EXTRA_IDENTIFIER)
     val data = intent.getStringExtra(EXTRA_DATA)?.let { text -> try { JSONObject(text) } catch (_: Exception) { null } }
     if (!fromWidget && data?.optString("source") != "hafiz-reminder") return

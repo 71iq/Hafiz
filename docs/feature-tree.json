@@ -1366,7 +1366,7 @@
       "children": [
         {
           "id": "homewidget.layouts",
-          "title": "Widget providers, tile, single-row and 4 by 2 layouts with scene and plain modes",
+          "title": "Widget providers, streak tile on supported lock screens, tile, single-row and 4 by 2 layouts with scene and plain modes",
           "kind": "widget",
           "cases": ["WIDGET-01"],
           "uses": [],
