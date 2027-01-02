@@ -20,10 +20,11 @@ export type ReminderData = Readonly<{
   contentKey: string;
   /**
    * Read by the expo-notifications patch (3.1, D-40, WP-27) and ignored without it: the presentation
-   * gate `wird:<date>`, the Zayt large icon's drawable name, and for a sensitive family the private
+   * gate `wird:<date>`, the Zayt reminder icon's drawable name, and for a sensitive family the private
    * lock-screen visibility with `publicTitle` as the public version (3.18).
    */
   gate?: string;
+  /** Legacy key retained for pending alarms. Android uses it as the small icon. */
   largeIcon?: string;
   sensitive?: boolean;
   publicTitle?: string;

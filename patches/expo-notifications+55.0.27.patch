@@ -43,6 +43,19 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +        createBuilder().setSmallIcon(icon).setContentTitle(hafizBody.optString("publicTitle", "")).build()
 +      )
 +    }
+@@ -150,1 +174,11 @@
+-    if (notificationContent.containsImage()) {
++    // Older scheduled reminders also store the mood drawable under largeIcon.
++    // Use it once, in the system icon slot. Leave plain and unrelated alerts alone.
++    val mood = hafizBody?.optString("largeIcon").orEmpty()
++    val zaytIcon = if (hafizBody?.optString("source") == "hafiz-reminder" && mood.startsWith("zayt_n_")) {
++      context.resources.getIdentifier(mood, "drawable", context.packageName)
++    } else {
++      0
++    }
++    if (zaytIcon != 0) {
++      builder.setSmallIcon(zaytIcon)
++    } else if (notificationContent.containsImage()) {
 diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
 --- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
 +++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt

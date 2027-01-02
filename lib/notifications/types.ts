@@ -125,7 +125,7 @@ export const DEFAULT_REMINDER_PREFS: ReminderPrefs = {
 /** Where a tap on the notification leads. */
 export type ReminderRoute = "home" | "wird" | "kahf";
 
-/** 3.1: the five notification large icons, Zayt stills by mood (drawable-nodpi/zayt_n_*.webp). */
+/** 3.1: the five Android reminder icons, Zayt portraits by mood (drawable-nodpi/zayt_n_*.webp). */
 export type NotificationIcon =
   | "zayt_n_wave"
   | "zayt_n_warm"
