@@ -16,6 +16,7 @@ data class LaterChoice(
   val prayer: String?,
   val largeIcon: String?,
   val publicTitle: String?,
+  val zaytLanguage: String?,
   /** OS ids of today's reminders the caps drop once this Later is planned (3.5). */
   val drops: List<String>,
 )
@@ -147,7 +148,7 @@ object LaterStore {
       return LaterChoice(
         at, point.getString("title"), point.getString("body"), point.getString("templateId"), point.getString("key"),
         point.getString("label"), optText(point, "prayer"), optText(point, "largeIcon"), optText(point, "publicTitle"),
-        strings(point.optJSONArray("drops")),
+        optText(point, "zaytLanguage"), strings(point.optJSONArray("drops")),
       )
     }
     val fallback = offer.optJSONObject("fallback") ?: return null
@@ -174,7 +175,7 @@ object LaterStore {
     return LaterChoice(
       chosen.getLong("at"), fallback.getString("title"), fallback.getString("body"), fallback.getString("templateId"),
       chosen.getString("key"), chosen.getString("label"), null, optText(fallback, "largeIcon"), optText(fallback, "publicTitle"),
-      strings(fallback.optJSONArray("drops")),
+      optText(fallback, "zaytLanguage"), strings(fallback.optJSONArray("drops")),
     )
   }
 
@@ -234,6 +235,7 @@ object LaterStore {
       put("contentKey", choice.contentKey)
       // 2.8.1: the Later reminder carries no gate, so the gate it writes never holds it back.
       choice.largeIcon?.let { put("largeIcon", it) }
+      choice.zaytLanguage?.let { put("zaytLanguage", it) }
       choice.publicTitle?.let {
         put("sensitive", true)
         put("publicTitle", it)

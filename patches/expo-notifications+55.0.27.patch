@@ -13,7 +13,13 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
 --- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
 +++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
-@@ -77,1 +77,13 @@
+@@ -13,1 +13,4 @@
+-import androidx.core.app.NotificationCompat
++import androidx.core.app.NotificationCompat
++import androidx.core.app.Person
++import androidx.core.graphics.drawable.IconCompat
++import expo.modules.notifications.R
+@@ -77,1 +80,13 @@
 -  protected fun buildButtonAction(action: NotificationAction): NotificationCompat.Action {
 +  protected fun buildButtonAction(action: NotificationAction): NotificationCompat.Action {
 +    // Hafiz D-40 (3): the `later` action goes to the app's HafizLaterReceiver, which works with the app closed.
@@ -28,7 +34,7 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +        return NotificationCompat.Action.Builder(icon, action.title, pending).build()
 +      }
 +    }
-@@ -148,1 +160,13 @@
+@@ -148,1 +163,13 @@
 -    )
 +    )
 +    // Hafiz D-40 (4): a sensitive family is private on a secure lock screen, with a public title only.
@@ -43,6 +49,50 @@ diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/
 +        createBuilder().setSmallIcon(icon).setContentTitle(hafizBody.optString("publicTitle", "")).build()
 +      )
 +    }
+@@ -152,1 +179,26 @@
+-      bitmap?.let { builder.setLargeIcon(it) }
++      // Use the mood portrait as the sender avatar, never as a second image on the right.
++      // Keep the reminder category, channels and actions. Zayt is a bot, with no chat shortcut.
++      val language = hafizBody?.optString("zaytLanguage")
++      if (bitmap != null && hafizBody?.optString("source") == "hafiz-reminder" &&
++        hafizBody.optString("largeIcon").startsWith("zayt_n_") && (language == "en" || language == "ar")
++      ) {
++        val arabic = language == "ar"
++        val sender = Person.Builder()
++          .setKey("hafiz-zayt")
++          .setName(if (arabic) "زيت" else "Zayt")
++          .setBot(true)
++          .setIcon(IconCompat.createWithBitmap(bitmap))
++          .build()
++        val reader = Person.Builder().setName(if (arabic) "أنت" else "You").build()
++        // MessagingStyle replaces both text fields. Retain the title, including any deadline or count.
++        val message = listOfNotNull(content.title, content.text).filter { it.isNotBlank() }.joinToString(" · ")
++        builder.setSmallIcon(R.drawable.hafiz_zayt_notification)
++          .setCategory(NotificationCompat.CATEGORY_REMINDER)
++          .setContentTitle(sender.name)
++          .setContentText(message)
++          .setStyle(NotificationCompat.MessagingStyle(reader)
++            .setGroupConversation(false)
++            .addMessage(message, notification.originDate.time, sender))
++      } else {
++        bitmap?.let { builder.setLargeIcon(it) }
++      }
+diff --git a/node_modules/expo-notifications/android/src/main/res/drawable/hafiz_zayt_notification.xml b/node_modules/expo-notifications/android/src/main/res/drawable/hafiz_zayt_notification.xml
+new file mode 100644
+--- /dev/null
++++ b/node_modules/expo-notifications/android/src/main/res/drawable/hafiz_zayt_notification.xml
+@@ -0,0 +1,11 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <!-- Android tints the status icon. Cut the eyes and smile out of the drop. -->
++    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
++        android:pathData="M12,5 C13,2 16,1 20,1 C19,4 16,6 12,5 Z
++            M12,5 C13,8 20.5,11 20.5,16 C20.5,20.5 17,23 12,23 C7,23 3.5,20.5 3.5,16 C3.5,11 11,8 12,5 Z
++            M7.5,14 a1.5,1.8 0,1 0,3 0 a1.5,1.8 0,1 0,-3 0 Z
++            M13.5,14 a1.5,1.8 0,1 0,3 0 a1.5,1.8 0,1 0,-3 0 Z
++            M8.5,17.5 Q12,19.8 15.5,17.5 Q12,23 8.5,17.5 Z"/>
++</vector>
 diff --git a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
 --- a/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
 +++ b/node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt

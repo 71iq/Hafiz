@@ -46,6 +46,7 @@ type LaterOfferPoint = Readonly<{
   key: string;
   label: string;
   largeIcon: string | null;
+  zaytLanguage?: "en" | "ar";
   publicTitle: string | null;
   drops: readonly string[];
 }>;
@@ -69,6 +70,7 @@ export type LaterOffer = Readonly<{
     body: string;
     templateId: string;
     largeIcon: string | null;
+    zaytLanguage?: "en" | "ar";
     publicTitle: string | null;
     drops: readonly string[];
     marks: readonly Readonly<{ at: number; key: string; label: string }>[];
@@ -81,7 +83,13 @@ export type LaterOffer = Readonly<{
 }>;
 
 /** What the reminder run renders for a slot: title, body, lock-screen title and content key. */
-export type RenderedSlot = Readonly<{ title: string; body: string; publicTitle?: string | null; contentKey: string }>;
+export type RenderedSlot = Readonly<{
+  title: string;
+  body: string;
+  zaytLanguage?: "en" | "ar";
+  publicTitle?: string | null;
+  contentKey: string;
+}>;
 
 /** 8.7 w.note.laterSet with the time; empty with Show numbers off, which shows no clock time (WIDGET-07). */
 export function laterLabel(at: Date, clock: DayClock, language: "en" | "ar", showNumbers: boolean): string {
@@ -196,6 +204,7 @@ export function buildLaterOffer(
       key: rendered.contentKey,
       label: laterLabel(point.at, clock, language, showNumbers),
       largeIcon: planned.slot.largeIcon ?? null,
+      zaytLanguage: rendered.zaytLanguage,
       publicTitle: rendered.publicTitle ?? null,
       drops: planned.drops,
     });
@@ -213,6 +222,7 @@ export function buildLaterOffer(
           body: rendered.body,
           templateId: planned.slot.templateId,
           largeIcon: planned.slot.largeIcon ?? null,
+          zaytLanguage: rendered.zaytLanguage,
           publicTitle: rendered.publicTitle ?? null,
           drops: planned.drops,
           marks: marks.map((at) => ({

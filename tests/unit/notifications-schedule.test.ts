@@ -17,6 +17,7 @@ import { dismissReminderBanner, loadReminderBanner } from "@/lib/notifications/b
 import { exportWirdCalendar } from "@/lib/notifications/calendar";
 import { saveCalendarFile } from "@/lib/notifications/calendar-file";
 import { projectHabit } from "@/lib/notifications/habit-projection";
+import type { LaterOffer } from "@/lib/notifications/later-offer";
 import { readPostedReminders } from "@/lib/notifications/log";
 import {
   answerPermissionPrompt,
@@ -105,6 +106,7 @@ const mockFake = {
 };
 jest.mock("@/lib/notifications/platform", () => ({
   reminderPlatform: {
+    supportsZaytSender: true,
     get supportsScheduling() { return mockFake.supportsScheduling; },
     get badgeOnDelivery() { return mockFake.badgeOnDelivery; },
     getPermission: async () => mockFake.permission,
@@ -234,17 +236,26 @@ describe("rescheduleReminders core, devices, Home parity & reliability", () => {
     await setSetting("ui_language", "ar");
     await rescheduleReminders(store.db, { now: at(TODAY, 3, 10) });
     expect(findSlot("wird_reminder")!.request.title).toBe("أسبوعك الأول");
+    expect(findSlot("wird_reminder")!.data.zaytLanguage).toBe("ar");
   });
 
   it("sets patch gate/largeIcon/publicTitle on sensitive make-up and clears largeIcon with hide_zayt", async () => {
     await seed(lastDays(5, -2));
     await replan(at(TODAY, 3));
-    expect(findSlot("makeup_window")!.data).toMatchObject({ gate: `wird:${TODAY}`, largeIcon: "zayt_n_warm", sensitive: true, publicTitle: "Hafiz: today's wird" });
+    expect(findSlot("makeup_window")!.data).toMatchObject({
+      gate: `wird:${TODAY}`,
+      largeIcon: "zayt_n_warm",
+      zaytLanguage: "en",
+      sensitive: true,
+      publicTitle: "Hafiz: today's wird",
+    });
     const eve = mockFake.scheduled.find((i) => i.data.type === "streak_at_risk")!;
     expect([eve.data.gate, eve.data.sensitive, eve.data.publicTitle]).toEqual([`wird:${eve.data.localDate}`, undefined, undefined]);
     await setSetting("habit_hide_zayt", "true");
     await replan(at(TODAY, 3));
-    expect(mockFake.scheduled.every((i) => i.data.largeIcon === undefined)).toBe(true);
+    expect(mockFake.scheduled.every((i) => i.data.largeIcon === undefined && i.data.zaytLanguage === undefined)).toBe(
+      true,
+    );
   });
 
   it("arbitrates reminder ownership across named & most-recent active devices (D-59)", async () => {
@@ -1087,10 +1098,8 @@ describe("second sitting (REMIND-07), line memory (WP-10) & preview (B3-FIX)", (
 // ─── Native Later receiver (2.8.1, D-40) & cheer on reminders (3.17) ─────────
 
 function nativeLaterTap(now: Date, source: "notification" | "widget", from?: ScheduledReminder): string | null {
-  type Choice = { at: number; title: string; body: string; templateId: string; key: string; prayer: string | null; largeIcon: string | null; publicTitle: string | null; drops: string[] };
-  type Offer = { date: string; from: number; until: number; fingerprint: string; language: string; gateMs: number; makeUp: { until: number; latest: number } | null; lockHidden: boolean; points: Choice[]; fallback: (Omit<Choice, "at" | "key" | "prayer"> & { marks: { at: number; key: string }[] }) | null };
   if (!mockLater.offer) return null;
-  const offer = JSON.parse(mockLater.offer) as Offer;
+  const offer = JSON.parse(mockLater.offer) as LaterOffer;
   const ms = now.getTime();
   if (ms < offer.from || ms >= offer.until || mockLater.usedDay === offer.from) return null;
   if (from && from.data.localDate !== offer.date) return null;
@@ -1102,13 +1111,14 @@ function nativeLaterTap(now: Date, source: "notification" | "widget", from?: Sch
     const last = marks.filter((i) => i.at <= limit).at(-1);
     mark = last && last.at >= ms + 30 * 60_000 ? last : undefined;
   }
-  const choice: Choice | null = point ?? (mark && offer.fallback ? { ...offer.fallback, at: mark.at, key: mark.key, prayer: null } : null);
+  const choice = point ?? (mark && offer.fallback ? { ...offer.fallback, ...mark, prayer: null } : null);
   if (!choice) return null;
   const osId = `native-${mockFake.nextId++}`;
   const logId = `native-log-${osId}`;
   const data: ReminderData = {
     source: "hafiz-reminder", logId, type: "remind_later", localDate: offer.date, route: "wird", at: choice.at, contentKey: choice.key,
     ...(choice.largeIcon ? { largeIcon: choice.largeIcon } : {}),
+    ...(choice.zaytLanguage ? { zaytLanguage: choice.zaytLanguage } : {}),
     ...(choice.publicTitle ? { sensitive: true, publicTitle: choice.publicTitle } : {}),
     ...(offer.lockHidden ? { lockHidden: true } : {}),
   };
@@ -1137,7 +1147,10 @@ describe("native Later (2.8.1, D-40) & cheers on reminders (3.17)", () => {
     await replan(at(TODAY, 5, 25));
 
     const osId = nativeLaterTap(at(TODAY, 5, 30), "notification", morning)!;
-    expect(mockFake.scheduled.find((i) => i.osId === osId)?.data.at).toBe(at(TODAY, 7, 30).getTime());
+    expect(mockFake.scheduled.find((i) => i.osId === osId)?.data).toMatchObject({
+      at: at(TODAY, 7, 30).getTime(),
+      zaytLanguage: "en",
+    });
     expect([eveningToday(), mockLater.gates.get(`wird:${TODAY}`), nativeLaterTap(at(TODAY, 5, 40), "widget")]).toEqual([undefined, at(TODAY, 8).getTime(), null]);
 
     await replan(at(TODAY, 5, 45));
@@ -1301,6 +1314,8 @@ describe("native Later (2.8.1, D-40) & cheers on reminders (3.17)", () => {
       const carrying = () => mockFake.scheduled.filter((i) => i.data.localDate === TODAY && i.request.body.includes("Maryam"));
       await replan(at(TODAY, 9));
       expect(carrying()).toHaveLength(1);
+      expect(carrying()[0].data.largeIcon).toBe("zayt_n_shimmer");
+      expect(carrying()[0].data.zaytLanguage).toBeUndefined();
       const first = carrying()[0].data.at;
       expect(mockFake.scheduled.some((i) => i.data.localDate === TODAY && i.data.at > first)).toBe(true);
       await replan(new Date(first + 60_000));

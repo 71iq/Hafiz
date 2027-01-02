@@ -78,6 +78,7 @@ function toResponse(response: Notifications.NotificationResponse): ReminderRespo
 
 export const reminderPlatform: ReminderPlatform = {
   supportsScheduling: true,
+  supportsZaytSender: Platform.OS === "android",
   badgeOnDelivery: Platform.OS === "ios",
 
   async getPermission() {

@@ -25,6 +25,8 @@ export type ReminderData = Readonly<{
    */
   gate?: string;
   largeIcon?: string;
+  /** Android sender and avatar follow the reminder language, independent of the device locale. */
+  zaytLanguage?: "en" | "ar";
   sensitive?: boolean;
   publicTitle?: string;
   /** 3.18 set.lockText: the patch posts it with VISIBILITY_SECRET, off a secure lock screen. */
@@ -70,6 +72,7 @@ export type ReminderResponse = Readonly<{
  */
 export type ReminderPlatform = Readonly<{
   supportsScheduling: boolean;
+  supportsZaytSender: boolean;
   /**
    * 3.12: a scheduled notification can carry the app-icon badge, so it shows while the app is closed.
    * iOS only. On Android the launcher's dot follows the notification in the tray, and Hafiz puts no
