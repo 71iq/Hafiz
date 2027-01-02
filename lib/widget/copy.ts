@@ -773,13 +773,10 @@ export function describeWidgetEntry(moment: WidgetMoment, at: Date, input: Widge
   const monthMetToday =
     state === "done" && facts.monthGoal?.filledNow === true && snapshot.streak.doneToday && !facts.offAppToday;
 
-  // The count: the streak, or wird days with Show streak off; begin and fresh starts never show 0.
   // While earning back it is the streak Home shows at that minute (P-05, 2.9.1), not the held run.
   const length = snapshot.streak.length;
   const lifetime = input.lifetimeThrough(date);
-  const shown = showStreak ? length : lifetime;
-  const count =
-    showNumbers && shown > 0 && state !== "begin" && state !== "fresh_start" ? formatNumber(shown, language) : null;
+  const count = showNumbers ? formatNumber(showStreak ? length : lifetime, language) : null;
   // Lit once today counts: by the state, or by today's own recitation while yesterday awaits a make-up.
   const todayLit = LIT.has(state) || snapshot.streak.doneToday;
   const flame: WidgetFlame =

@@ -396,6 +396,22 @@ describe("Home long-term card (WP-19)", () => {
     language: "en" | "ar" = "en",
   ) => render(tree(value, props, language));
 
+  it("lets an adult opt into sharing a zero streak on the weekly card", async () => {
+    const days = run(addDays(MONDAY, -4), 4);
+    const view = show(buildOverview(days, MONDAY), { dayState: "DAY-FRESH" });
+    fireEvent.press(await view.findByTestId("weekly-share"));
+    expect(await view.findByTestId("share-card-preview")).toBeTruthy();
+    expect(view.queryByText("0-day streak with Hafiz")).toBeNull();
+    fireEvent.press(view.getByLabelText("Hide the streak"));
+    expect(view.getByText("0-day streak with Hafiz")).toBeTruthy();
+    view.unmount();
+
+    const hidden = show(buildOverview(days, MONDAY, { showStreak: false }), { dayState: "DAY-FRESH" });
+    fireEvent.press(await hidden.findByTestId("weekly-share"));
+    expect(await hidden.findByTestId("share-card-preview")).toBeTruthy();
+    expect(hidden.queryByLabelText("Hide the streak")).toBeNull();
+  });
+
   it("shows weekly note + share card (streak hidden by default, GR2-01) + dismiss, hide reason, and child no-share", async () => {
     await putUserSetting(store.db, "device_engagement_reason", "For my mother");
     const days = run(MONDAY, 71);

@@ -134,9 +134,14 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
     });
     expect(entryFor("fresh_start", { elsewhere: true })).toMatchObject({ state: "fresh_start", tap: "wird" });
 
-    expect(entryFor("begin").count).toBeNull();
-    expect(entryFor("fresh_start").count).toBeNull();
-    expect(entryFor("earn_back_open").count).toBeNull();
+    for (const state of ["begin", "fresh_start", "earn_back_open"] as const) {
+      const en = entryFor(state);
+      const ar = entryFor(state, { language: "ar" });
+      expect(en.count).toBe("0");
+      expect(en.contentDescription).toContain("Streak: 0 days");
+      expect(ar.count).toBe("٠");
+      expect(ar.contentDescription).toContain("السلسلة: ٠ يوم");
+    }
     expect(entryFor("earn_back_done").count).toBe("1");
     expect(entryFor("earn_back_done", { language: "ar" }).count).toBe("١");
 
@@ -223,6 +228,10 @@ describe("widget states, copy, levels, poses, and week row (engagement 4.2-4.7, 
   });
 
   it("handles Show streak off, milestones, month ring/goal, prayer next sitting, partial progress, memorize step, and full/eve lines", () => {
+    const fresh = entryFor("fresh_start", { showStreak: false });
+    expect(fresh.count).toBe("15");
+    expect(fresh.contentDescription).toContain("15 wird days so far");
+    expect(fresh.contentDescription).not.toMatch(/streak/i);
     const noStreak = entryFor("open_evening", { showStreak: false });
     expect(noStreak.count).toBe("83");
     expect(noStreak.contentDescription).toContain("83 wird days so far");

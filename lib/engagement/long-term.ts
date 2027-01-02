@@ -211,7 +211,7 @@ export function recapFiguresOf(
 export type RecapLine = Readonly<{ key: string; text: string; note: string | null }>;
 
 /**
- * The recap's cards, or none for a zero count or a hidden streak. Every figure counts the same year
+ * The recap includes zero wird days and a zero longest streak. Every figure counts the same year
  * (from, through), and the longest streak says so; its note says streak days include grace and rest
  * days, which is why it can be larger than the wird days.
  */
@@ -226,9 +226,7 @@ export function recapLines(
   };
   return [
     ...line("recap.days", { lifetimeN: figures.wirdDays }),
-    ...(options.showStreak && figures.longest > 0
-      ? line("recap.longest", { longestDays: figures.longest }, render("recap.streakNote"))
-      : []),
+    ...(options.showStreak ? line("recap.longest", { longestDays: figures.longest }, render("recap.streakNote")) : []),
     ...(figures.bestMonth
       ? line(figures.bestMonth.calendar === "hijri" ? "recap.bestMonth.hijri" : "recap.bestMonth", {
           month: figures.bestMonth.month,
