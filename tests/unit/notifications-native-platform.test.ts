@@ -127,6 +127,9 @@ describe("Android expo-notifications & background-task patches (D-40, GR1-02, B3
     expectSource(readSource(`${expo}/notifications/presentation/builders/ExpoNotificationBuilder.kt`), {
       contain: [
         'action.identifier == "later"',
+        'hafizBody?.optString("source") == "hafiz-reminder"',
+        'startsWith("zayt_n_")',
+        /builder\.setSmallIcon\(zaytIcon\)\s*\}\s*else if \(notificationContent\.containsImage\(\)\)/,
         '"com.anonymous.hafiz.action.LATER"',
         "VISIBILITY_PRIVATE",
         'optString("publicTitle", "")',

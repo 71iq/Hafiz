@@ -6,6 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { sharp, appAssets, androidRes, manifest, jobs, sha, out } from "../studio/common.mjs";
+import { writeNotificationAvatar } from "../studio/notification-avatar.mjs";
 import { sparkleAt, sparkTracks } from "../studio/spark-tracks.mjs";
 import { camera } from "../studio/capture.mjs";
 import { blend, rest, stillPose, sample, idlePose, practiceNames } from "../studio/poses.mjs";
@@ -284,7 +285,7 @@ fs.writeFileSync(
   path.join(appAssets, "rest-placeholder.json"),
   JSON.stringify({ uri: "data:image/webp;base64," + placeholder.toString("base64") }) + "\n",
 );
-// Keep both reminder surfaces in the same pose with identical transparent margins.
+// Android uses a close-up of the same pose as the web notification.
 for (const name of ["wave", "warm", "eager", "ready", "shimmer"]) {
   const foreground = await sharp(path.join(appAssets, "S", name + ".webp"))
     .trim({ background: "#00000000", threshold: 3 })
@@ -294,10 +295,7 @@ for (const name of ["wave", "warm", "eager", "ready", "shimmer"]) {
   const icon = sharp({ create: { width: 192, height: 192, channels: 4, background: "#00000000" } }).composite([
     { input: foreground, gravity: "centre" },
   ]);
-  await icon
-    .clone()
-    .webp({ lossless: true })
-    .toFile(path.join(androidRes, "drawable-nodpi", "zayt_n_" + name + ".webp"));
+  await writeNotificationAvatar(name, path.join(androidRes, "drawable-nodpi", "zayt_n_" + name + ".webp"));
   await icon.png().toFile(path.join(appAssets, "../../public/notification", "zayt-" + name + ".png"));
 }
 
