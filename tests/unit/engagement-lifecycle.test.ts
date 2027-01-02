@@ -230,11 +230,11 @@ const RULES: readonly Rule[] = [
   },
   {
     id: "P-05.count.widget", wp: "WP-04",
-    spec: "P-05, 2.9.1: the widget's number is the streak Home shows at that minute",
+    spec: "P-05, 2.9.1: the widget shows the same streak or lifetime wird days as Home at that minute",
     check: (c) => c.widgetToday.en.flatMap((e) => {
       const at = new Date(Math.max(e.startsAt, c.now.getTime()));
-      const home = c.home(at).snapshot.streak.length;
-      return e.count === null || e.count === formatNumber(home, "en") ? [] : [`widget ${hhmmOf(c.clock, at)} count ${e.count}, Home ${home}`];
+      const home = c.fixture.showStreak ? c.home(at).snapshot.streak.length : c.homeCard(at, "en").view.facts.lifetime;
+      return e.count === formatNumber(home, "en") ? [] : [`widget ${hhmmOf(c.clock, at)} count ${e.count}, Home ${home}`];
     }),
   },
   {
@@ -1115,7 +1115,7 @@ describe("WP-03 headline kinds, rest days, WP-05 welcome back, WP-06 Home, WP-07
     expect(paused.widgetAt("en", paused.now)!).toMatchObject({ state: "day_off", scene: "calm", pose: "sit", flame: "outline", line: strings.en["w.dayoff"], tap: "home" });
     expect(paused.widgetAt("ar", paused.now)!.line).toBe(strings.ar["w.dayoff"]);
 
-    for (const e of caseOf(byId("cp2-tier5-run-ends")).widgetToday.en) expect(e).toMatchObject({ state: "fresh_start", count: null, tier: 4, flame: "unlit" });
+    for (const e of caseOf(byId("cp2-tier5-run-ends")).widgetToday.en) expect(e).toMatchObject({ state: "fresh_start", count: "0", tier: 4, flame: "unlit" });
 
     const tz = caseOf(byId("v2-tz-change"));
     expect(selectWidgetEntry(tz.widget.en, tz.now.getTime(), false)).toEqual({ kind: "neutral", reason: "zone" });
@@ -1336,6 +1336,24 @@ describe("GR1-01 honesty and coherence & GR2-01 one step, one month, one season"
         const copy: Readonly<Record<string, string>> = strings[language];
         expect(copy[badge.descriptionKey]).toContain(formatNumber(target, language));
       }
+    }
+  });
+
+  it("shows a zero longest streak for an empty recap year, including on its share card", () => {
+    const figures = recapFiguresOf({
+      days: [],
+      anniversary: "2026-11-12",
+      rules: DEFAULT_HABIT_RULES,
+      monthOf: (d) => ({ id: d.slice(0, 7), value: d.slice(0, 7) }),
+      pagesReviewed: 0,
+      juzCompleted: 0,
+    });
+    for (const language of LANGUAGES) {
+      const lines = recapLines(figures, { showStreak: true, language });
+      const longest = lines.find((item) => item.key === "recap.longest");
+      expect(longest?.text).toContain(formatNumber(0, language));
+      expect(recapShareParts(lines, lines[0]).streak).toBe(longest?.text);
+      expect(recapLines(figures, { showStreak: false, language }).map((item) => item.key)).toEqual(["recap.days"]);
     }
   });
 
