@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { writeNotificationAvatar } from "./notification-avatar.mjs";
 import { camera } from "./capture.mjs";
 import { stillPose, stillNames, practiceNames, sample } from "./poses.mjs";
 import { appAssets, androidRes, cache, out, manifest, themes, save, json, sharp, select } from "./common.mjs";
@@ -133,18 +134,7 @@ await camera(async (capture) => {
   }
   for (const name of ["wave", "warm", "eager", "ready", "shimmer"]) {
     const file = drawable("zayt_n_" + name);
-    const foreground = await sharp(drawable(prefix + name))
-      .trim({ background: "#00000000", threshold: 3 })
-      .resize({ width: 174, height: 174, fit: "inside" })
-      .png()
-      .toBuffer();
-    save(
-      file,
-      await sharp({ create: { width: 192, height: 192, channels: 4, background: "#00000000" } })
-        .composite([{ input: foreground, gravity: "centre" }])
-        .webp(options)
-        .toBuffer(),
-    );
+    await writeNotificationAvatar(name, file);
     index.notifications[name] = relative(file);
   }
   for (const [i, name] of [...manifest.growth_props, "month_ring"].entries()) {

@@ -1302,7 +1302,7 @@
         },
         {
           "id": "reminders.delivery",
-          "title": "Scheduled local reminders and Zayt as the Android sender",
+          "title": "Scheduled local reminders",
           "kind": "transition",
           "cases": ["REMIND-04"],
           "uses": ["wird.settle"],

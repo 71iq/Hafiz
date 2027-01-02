@@ -6,7 +6,6 @@ import type { ReminderPlatform } from "@/lib/notifications/platform-types";
  */
 export const reminderPlatform: ReminderPlatform = {
   supportsScheduling: false,
-  supportsZaytSender: false,
   badgeOnDelivery: false,
   getPermission: async () => ({ status: "unsupported", canAskAgain: false }),
   requestPermission: async () => ({ status: "unsupported", canAskAgain: false }),

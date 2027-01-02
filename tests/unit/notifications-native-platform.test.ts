@@ -76,7 +76,6 @@ describe("native reminder platform (foreground, retired Halaqa, Later, badges & 
     await reminderPlatform.configure(LABELS);
     expect(lastActions()).toEqual([expect.objectContaining({ identifier: "later", options: { opensAppToForeground: true } })]);
     expect(reminderPlatform.badgeOnDelivery).toBe(true);
-    expect(reminderPlatform.supportsZaytSender).toBe(false);
     await reminderPlatform.schedule({ title: "Today's wird", body: "1 page", data: reminder("wird_reminder"), remindLaterAction: false, badge: true, channel: "wird" });
     await reminderPlatform.schedule({ title: "Today's wird", body: "1 page", data: reminder("wird_reminder"), remindLaterAction: false, badge: false, channel: "wird" });
     expect(mockRequests.slice(-2).map((r) => r.content.badge)).toEqual([1, undefined]);
@@ -128,19 +127,12 @@ describe("Android expo-notifications & background-task patches (D-40, GR1-02, B3
     expectSource(readSource(`${expo}/notifications/presentation/builders/ExpoNotificationBuilder.kt`), {
       contain: [
         'action.identifier == "later"',
-        'hafizBody?.optString("source") == "hafiz-reminder"',
-        'optString("zaytLanguage")',
-        "NotificationCompat.MessagingStyle(",
-        ".setBot(true)",
-        "NotificationCompat.CATEGORY_REMINDER",
         '"com.anonymous.hafiz.action.LATER"',
         "VISIBILITY_PRIVATE",
         'optString("publicTitle", "")',
         /optBoolean\("lockHidden", false\)\) \{\s*builder\.setVisibility\(NotificationCompat\.VISIBILITY_SECRET\)/,
       ],
     });
-
-    expect(readSource(`${app}/LaterStore.kt`)).toContain('choice.zaytLanguage?.let { put("zaytLanguage", it) }');
 
     const manifest = readSource("android/app/src/main/AndroidManifest.xml");
     expectSource(manifest, {
