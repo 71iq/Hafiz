@@ -201,9 +201,7 @@ export function LongTermCard({
     }
   };
   const streakLine = () =>
-    settings.showStreak && !child && overview.streak.length >= 1
-      ? line("share.card.streak", { n: overview.streak.length })
-      : null;
+    settings.showStreak && !child ? line("share.card.streak", { n: overview.streak.length }) : null;
   const close = (
     <Pressable
       accessibilityRole="button"

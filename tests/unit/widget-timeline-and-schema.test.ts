@@ -241,7 +241,7 @@ describe("engagement 4.3 levels, change points, budget, picks, and basics", () =
     const fresh = build({ now: at(D, 1), plan: pagePlan() });
     const samples = [4, 8, 13, 19, 23].map(hour => entryAt(fresh, at(D, hour)));
     expect(samples.map(e => e.pose)).toEqual(["bashful", "wave", "curious", "hopeful", "sleepy"]);
-    expect(samples.every(e => e.count === null && e.tap === "wird")).toBe(true);
+    expect(samples.every(e => e.count === "0" && e.tap === "wird")).toBe(true);
     const back = build({ now: at(D, 9), days: days("done", "2026-11-22", "2026-11-22") });
     expect(back.entries[0].pose).toBe("balance");
   });

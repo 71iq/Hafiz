@@ -47,7 +47,7 @@ The launcher picker shows a sample done day. **Settings → General → Home scr
 
 ## Count, flame and line
 
-The count is the streak, or wird days with Show streak off; a first day and a fresh start show none, never 0. The lamp beside it follows lifetime wird days and never shrinks: a lit lamp grows through nine stages, gaining a glow, a second tongue, a white-hot core and glints, then a brass lantern ring at 700 wird days and blossoms in place of the glints at 1,000. While today waits, the lamp is an outline with an ember. On an evening when the streak or a grace day is at stake the ember glows, still: no lamp pulses or counts down. A day off shows the plain outline.
+The count shows the current streak, including 0 on the first day or after a break. With Show streak off, it shows lifetime wird days instead. The lamp beside it follows lifetime wird days and never shrinks: a lit lamp grows through nine stages, gaining a glow, a second tongue, a white-hot core and glints, then a brass lantern ring at 700 wird days and blossoms in place of the glints at 1,000. While today waits, the lamp is an outline with an ember. On an evening when the streak or a grace day is at stake the ember glows, still: no lamp pulses or counts down. A day off shows the plain outline.
 
 The line is short and follows the same urgency. A done day gets a short line of its own, such as "Done today". With Show numbers off the count is hidden and no line names a figure, so a line that needs one falls back to its plain form. The plan and grace notes are spoken by TalkBack only.
 

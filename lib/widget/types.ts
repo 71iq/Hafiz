@@ -159,10 +159,7 @@ export type WidgetEntry = Readonly<{
   flame: WidgetFlame;
   /** 0 to WIDGET_MAX_TIER, the lamp's lifetime tier. */
   tier: number;
-  /**
-   * The streak in the interface's digits, or wird days with Show streak off; null with Show numbers
-   * off, and on begin and fresh_start, which never show 0.
-   */
+  /** Localized streak or lifetime wird days, including zero. Null when Show numbers is off. */
   count: string | null;
   /** One short line beside the count. */
   line: string | null;
